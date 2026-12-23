@@ -165,68 +165,53 @@ lmmpower.default <- function(object=NULL,
     u <- list(u1 = t, u2 = rep(0,m))
     v <- list(v1 = cbind(1,1,t),
       v2 = cbind(1,0,t))
-    if(!is.null(n)) N <- n*2 else N <- NULL
   }
-  
-  results <- switch(method,
-    hu = hu.mackey.thomas.linear.power(n=n, delta=delta, t=t, 
-      sig2.i=sig2.i, cor.s.i=cor.s.i, sig2.s=sig2.s, sig2.e=sig2.e, 
-      p=p, sig.level=sig.level, power=power,
-      alternative=alternative,tol=tol,...),
-    edland = edland.linear.power(n=n, delta=delta, t=t, 
-      sig2.int=sig2.i, sig2.s=sig2.s, sig2.e=sig2.e, 
-      sig.level=sig.level,
-      power=power,
-      alternative=alternative,tol=tol,...),
-    diggle = diggle.linear.power(n=n, delta=delta, t=t, R=R, 
-      sig.level=sig.level,
-      power=power,
-      alternative=alternative,tol=tol,...),
-    liuliang = liu.liang.linear.power(N=N, delta=delta, u=u, v=v, R=R,
-      sig.level=sig.level,
-      power=power,
-      alternative=alternative,tol=tol,...))
-  
-  if(is.null(delta.CI)&!is.null(beta.CI)) results$delta.CI <- (results$delta/beta)*beta.CI
+
+  run_power <- function(n_val, delta_val, sig_level_val, power_val){
+    N_val <- if(!is.null(n_val)) n_val*2 else NULL
+    switch(method,
+      hu = hu.mackey.thomas.linear.power(n=n_val, delta=delta_val, t=t,
+        sig2.i=sig2.i, cor.s.i=cor.s.i, sig2.s=sig2.s, sig2.e=sig2.e,
+        p=p, sig.level=sig_level_val, power=power_val,
+        alternative=alternative, tol=tol, ...),
+      edland = edland.linear.power(n=n_val, delta=delta_val, t=t,
+        sig2.int=sig2.i, sig2.s=sig2.s, sig2.e=sig2.e,
+        sig.level=sig_level_val, power=power_val,
+        alternative=alternative, tol=tol, ...),
+      diggle = diggle.linear.power(n=n_val, delta=delta_val, t=t, R=R,
+        sig.level=sig_level_val, power=power_val,
+        alternative=alternative, tol=tol, ...),
+      liuliang = liu.liang.linear.power(N=N_val, delta=delta_val, u=u, v=v, R=R,
+        sig.level=sig_level_val, power=power_val,
+        alternative=alternative, tol=tol, ...))
+  }
+
+  results <- run_power(n, delta, sig.level, power)
+
+  if(!is.null(delta.CI)){
+    results$delta.CI <- delta.CI
+  } else if(!is.null(beta.CI)){
+    results$delta.CI <- (results$delta/beta)*beta.CI
+  }
   if(!is.null(beta)) results$beta <- beta
   if(!is.null(beta.CI)) results$beta.CI <- beta.CI
-  
+
   if(!is.null(results$delta.CI)){
-    n.upper <- switch(method,
-      hu = hu.mackey.thomas.linear.power(n=NULL, results$delta.CI[1], t=t, 
-        sig2.i=sig2.i, cor.s.i=cor.s.i, sig2.s=sig2.s, sig2.e=sig2.e, 
-        p=p, sig.level=sig.level, power=power,
-        alternative=alternative, tol=tol,...)$n,
-      edland = edland.linear.power(n=NULL, results$delta.CI[1], t=t, 
-        sig2.int=sig2.i, sig2.s=sig2.s, sig2.e=sig2.e, 
-        sig.level=sig.level,
-        power=power,
-        alternative=alternative,tol=tol,...)$n,
-      diggle = diggle.linear.power(n=NULL, results$delta.CI[1], t=t, R=R, 
-        sig.level=sig.level,
-        power=power,
-        alternative=alternative,tol=tol,...)$n,
-      liuliang = liu.liang.linear.power(N=NULL, results$delta.CI[1], u=u, v=v, R=R, 
-        sig.level=sig.level,
-        power=power,tol=tol,...)$n)
-    n.lower <- switch(method,
-      hu = hu.mackey.thomas.linear.power(n=NULL, results$delta.CI[2], t=t, 
-        sig2.i=sig2.i, cor.s.i=cor.s.i, sig2.s=sig2.s, sig2.e=sig2.e, 
-        p=p, sig.level=sig.level, power=power,
-        alternative=alternative,tol=tol,...)$n,
-      edland = edland.linear.power(n=NULL, results$delta.CI[2], t=t, 
-        sig2.int=sig2.i, sig2.s=sig2.s, sig2.e=sig2.e, 
-        sig.level=sig.level, power=power,
-        alternative=alternative,tol=tol,...)$n,
-      diggle = diggle.linear.power(n=NULL, results$delta.CI[2], t=t, R=R, 
-        sig.level=sig.level,
-        power=power,tol=tol,...)$n,
-      liuliang = liu.liang.linear.power(N=NULL, results$delta.CI[2], u=u, v=v, R=R, 
-        sig.level=sig.level,
-        power=power,tol=tol,...)$n)
-    n.CI <- c(n.lower, n.upper)
-    if(n.CI[1]>n.CI[2]) n.CI <- n.CI[2:1]
-    results$n.CI <- n.CI 
+    if(is.null(n) || is.null(delta)){
+      n.upper <- run_power(NULL, results$delta.CI[1], sig.level, power)$n
+      n.lower <- run_power(NULL, results$delta.CI[2], sig.level, power)$n
+      results$n.CI <- if(n.lower[1] > n.upper[1]) c(n.upper, n.lower) else c(n.lower, n.upper)
+    } else if(is.null(power)){
+      results$power.CI <- sort(c(
+        run_power(n, results$delta.CI[1], sig.level, NULL)$power,
+        run_power(n, results$delta.CI[2], sig.level, NULL)$power
+      ))
+    } else if(is.null(sig.level)){
+      results$sig.level.CI <- sort(c(
+        run_power(n, results$delta.CI[1], NULL, power)$sig.level,
+        run_power(n, results$delta.CI[2], NULL, power)$sig.level
+      ))
+    }
   }
   
   if(is.character(parameter)){
