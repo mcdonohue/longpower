@@ -444,7 +444,7 @@ estimators.</p>
 <span><span class="co">#&gt;                 Diggle              Liu-Liang                 Edland </span></span>
 <span><span class="co">#&gt;               0.00e+00               2.22e-16               0.00e+00 </span></span>
 <span><span class="co">#&gt;               lmmpower effective SD (placebo) </span></span>
-<span><span class="co">#&gt;               0.00e+00               0.00e+00</span></span></code></pre></div>
+<span><span class="co">#&gt;               8.88e-16               0.00e+00</span></span></code></pre></div>
 <p>The maximum absolute differences from Diggle are at rounding level,
 and the five methods give the same sample size for 80% power, so the
 figure draws a single curve.</p>
@@ -649,7 +649,7 @@ pilot.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>max_vs_native <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">esd</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span> <span class="op">-</span> <span class="va">mm</span><span class="op">[</span>, <span class="st">"native"</span><span class="op">]</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  max_vs_naive <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">esd</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span> <span class="op">-</span> <span class="va">mm</span><span class="op">[</span>, <span class="st">"naive"</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; max_vs_native  max_vs_naive </span></span>
-<span><span class="co">#&gt;  3.330669e-16  3.330669e-16</span></span></code></pre></div>
+<span><span class="co">#&gt;  3.330669e-16  2.220446e-16</span></span></code></pre></div>
 <p>Both match their baseline-adjusted MMRM counterparts to rounding
 error. Their pilot SEs and retention vectors refer to the conditional
 postbaseline analysis, while the participant counts remain on the
@@ -721,7 +721,7 @@ oracle comparison.</p>
 <span><span class="co"># These two parameterizations agree under this known-covariance scenario.</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="va">analysis_curves</span>, <span class="kw">function</span><span class="op">(</span><span class="va">a</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">a</span><span class="op">[</span>, <span class="fl">4L</span><span class="op">]</span> <span class="op">-</span> <span class="va">a</span><span class="op">[</span>, <span class="fl">5L</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       Complete follow-up Gradual attrition to 0.7 </span></span>
-<span><span class="co">#&gt;             0.000000e+00             2.220446e-16</span></span>
+<span><span class="co">#&gt;             3.330669e-16             4.440892e-16</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">vapply</a></span><span class="op">(</span><span class="va">analysis_curves</span>, <span class="kw">function</span><span class="op">(</span><span class="va">a</span><span class="op">)</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">a</span><span class="op">[</span>, <span class="fl">4L</span><span class="op">]</span> <span class="op">-</span> <span class="va">a</span><span class="op">[</span>, <span class="fl">5L</span><span class="op">]</span><span class="op">)</span><span class="op">)</span> <span class="op">&lt;</span> <span class="fl">1e-8</span>, <span class="fu"><a href="https://rdrr.io/r/base/logical.html" class="external-link">logical</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>The baseline-adjusted MMRM and cLDA curves coincide here to numerical
@@ -866,7 +866,7 @@ analysis, not a further mean model. See
 <span>  <span class="fu">endpoint_info</span><span class="op">(</span><span class="va">basis2</span>, <span class="va">r</span>, <span class="fu">marginal</span><span class="op">(</span><span class="va">par</span><span class="op">)</span><span class="op">)</span>, N <span class="op">=</span> <span class="va">N</span>, delta <span class="op">=</span> <span class="va">delta_last</span><span class="op">)</span><span class="op">$</span><span class="va">power</span></span>
 <span><span class="co"># Independent calculations that coincide under these assumptions:</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">oracle</span><span class="op">[</span>, <span class="st">"Baseline-adjusted MMRM"</span><span class="op">]</span> <span class="op">-</span> <span class="va">oracle</span><span class="op">[</span>, <span class="st">"Categorical cLDA"</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 6.661338e-16</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 3.330669e-16</span></span></code></pre></div>
 <p>Under a known covariance and a correctly specified mean, the variance
 of each contrast does not depend on the shape of the true trajectory, so
 these curves apply to both a linear benefit and the smooth nonlinear
