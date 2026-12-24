@@ -208,7 +208,9 @@ participant's last observed visit).</p></dd>
     <div id="details">
     <h2>Details</h2>
     <p>Each replicate uses its own L'Ecuyer-CMRG stream derived from <code>seed</code>,
-so results do not depend on the number of workers. Within a replicate the
+so the simulated trials do not depend on the number of workers or the chunk
+size. Fitted estimates can differ in the last few digits between the main
+session and workers, which run single-threaded BLAS. Within a replicate the
 same participants (residuals, dropout uniforms, and visit times) are used
 for every sample size, effect size, and analysis (common random numbers),
 and smaller trials are prefixes of larger ones. Group sizes are fixed at
@@ -287,7 +289,7 @@ specification's retention.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   power.t predicted predicted.exact      bias bias.mcse   emp.sd  mean.se</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1      NA 0.4943414       0.4943883 -0.148452 0.2059088 0.920852 0.756252</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   predicted.se coverage completers seconds</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    0.7708993     0.95          1 0.03155</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    0.7708993     0.95          1 0.03115</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
