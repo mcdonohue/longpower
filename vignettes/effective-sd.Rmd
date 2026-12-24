@@ -22,7 +22,8 @@ records that SE and the assumptions needed to scale it, and
 effect. This vignette explains what the approximation does and does not
 justify. See `vignette("longpower")` and `vignette("mmrm")` for the
 covariance-based methods, and `vignette("power-curves")` for a side-by-side
-comparison.
+comparison, `vignette("spline-clda")` for a spline cLDA endpoint contrast,
+and `vignette("simulation-planning")` for repeated-refit checks.
 
 ## Which standard error?
 

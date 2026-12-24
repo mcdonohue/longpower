@@ -1,0 +1,9 @@
+mode: full  B: 1000  seed: 20261223  cores: 8
+runs: 8  fits: 56000  not ok: 0
+wall-clock minutes (this invocation): 39.12
+date: 2026-12-23 13:32 PST
+R: R version 4.5.2 (2025-10-31)
+longpower: 1.1.0
+mmrm: 0.3.19
+platform: aarch64-apple-darwin20
+post-processing (2026-12-24): target.time, target.visit, bias.visit and coverage.visit computed from the saved replicates (no refits).

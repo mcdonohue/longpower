@@ -1,0 +1,484 @@
+---
+title: "Checking power calculations by simulation"
+output: rmarkdown::html_vignette
+bibliography: longpower.bib
+vignette: >
+  %\VignetteIndexEntry{Checking power calculations by simulation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
+                      fig.height = 4.4, out.width = "100%",
+                      dev = if (isTRUE(capabilities("cairo"))) "svg" else "png",
+                      dpi = 192, fig.retina = 1)
+library(longpower)
+has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
+```
+
+The package's power formulas are fast, but they assume a known covariance,
+a correctly specified mean model, large samples, and dropout unrelated to
+outcomes. Repeated-refit simulation checks those assumptions for the
+analysis you actually plan to run. Two functions support this for every
+model the analytic calculations cover:
+
+- `longpower.spec()` turns the arguments of an analytic function into a
+  data-generating specification. Its expected information reproduces that
+  function exactly.
+- `power.simulate()` generates trials from a specification, applies dropout,
+  refits one or more analyses, and reports empirical power next to the
+  analytic prediction.
+
+Keep four kinds of power prediction distinct:
+
+1. **Known-covariance oracle:** the analytic functions and
+   `design.information()`, using the true covariance.
+2. **Pilot plug-in information:** the same calculation with a pilot's
+   estimated covariance.
+3. **Pilot-SE scaling:** a fitted pilot contrast SE scaled by \(1/N\)
+   (`effective.sd()`).
+4. **Repeated-refit simulation:** `power.simulate()` with a refit engine.
+
+Only the last assesses covariance estimation, finite-sample inference,
+convergence, and mean-model misspecification.
+
+## Specifications that match the analytic functions
+
+| Analytic function | `longpower.spec()` method | Mean model | Natural refit engine |
+|---|---|---|---|
+| `diggle.linear.power()` | `"diggle"` | intercept and slope by group | `"mmrm"` (or `"oracle"`) |
+| `liu.liang.linear.power()` | `"liu.liang"` | general `u`, `v` covariates | `"mmrm"` |
+| `edland.linear.power()` | `"edland"` | intercept and slope by group, random slopes | `"lmer"` |
+| `hu.mackey.thomas.linear.power()` | `"hu.mackey.thomas"` | common intercept, slope by group, random slopes | `"lmer"` |
+| `cprm.power()` | `"cprm"` | visit means by group; change to last visit | `"mmrm"` |
+| `power.mmrm()`, `power.mmrm.ar1()` | `"power.mmrm"`, `"power.mmrm.ar1"` | visit means by group; last-visit difference | `"mmrm"` |
+| `clda.design()` | `"clda"` | shared baseline, categorical time | `"mmrm"`, `"mmrm.adjusted"` |
+| `spline.clda.basis()` | `"spline.clda"` | shared baseline, natural spline in actual time | `"mmrm"` |
+| any | `"custom"` | your design function | any |
+
+The arguments keep the analytic function's names. Each specification's
+expected information gives the same sample size as its function:
+
+```{r spec-check}
+t <- seq(0, 1.5, 0.25)
+p <- c(0, 0.05, 0.05, 0.05, 0.05, 0.1, 0.7)   # last-visit proportions
+spec_N <- function(spec, delta)
+  power.design.information(design.information(spec), delta = delta, power = 0.8)$N
+edland <- longpower.spec("edland", t = t, sig2.s = 24, sig2.e = 10, sig2.int = 55,
+                         sig.b0b1 = 20, p = p)
+hu <- longpower.spec("hu.mackey.thomas", t = t, sig2.s = 24, sig2.e = 10,
+                     sig2.i = 55, cor.s.i = 0.5, p = p)
+Ra <- matrix(0.25, 3, 3) + diag(0.75, 3)
+mmrm_spec <- longpower.spec("power.mmrm", Ra = Ra, ra = c(1, 0.9, 0.8), sigmaa = 1)
+data.frame(method = c("edland", "hu.mackey.thomas", "power.mmrm"),
+  specification = c(spec_N(edland, 1.5), spec_N(hu, 1.5), spec_N(mmrm_spec, 0.5)),
+  analytic = c(
+    edland.linear.power(delta = 1.5, t = t, sig2.s = 24, sig2.e = 10, sig2.int = 55,
+                        sig.b0b1 = 20, p = p, power = 0.8)$N,
+    hu.mackey.thomas.linear.power(delta = 1.5, t = t, sig2.s = 24, sig2.e = 10,
+                                  sig2.i = 55, cor.s.i = 0.5, p = p, power = 0.8)$N,
+    power.mmrm(Ra = Ra, ra = c(1, 0.9, 0.8), sigmaa = 1, delta = 0.5, power = 0.8)$N))
+```
+
+The package tests confirm the same agreement for every method. One finding
+from building these: the Hu, Mackey, and Thomas formula assumes the groups
+share an intercept, which randomization justifies. The Edland formula
+estimates an intercept for each group.
+
+## A first simulation
+
+The `"oracle"` engine fits generalized least squares with the true
+covariance in closed form. It is fast and needs no other packages, but it
+checks only the design and dropout parts of the approximation:
+
+```{r oracle}
+sim <- power.simulate(edland, N = c(200, 400), delta = c(0, 1.5), B = 200,
+                      analysis = "oracle", seed = 1)
+sim
+```
+
+`predicted` is the package's dominant-tail approximation. At zero effect it
+gives \(\alpha/2\), while a two-sided test rejects at rate \(\alpha\). Compare
+null rows with `exact`, which shows the two-sided rate. `sim$summary` has
+more columns:
+
+- unconditional power, success-conditional power, and an upper bound that
+  counts failures as rejections;
+- t-test power when degrees of freedom are available;
+- bias with its Monte Carlo SE;
+- empirical SD, mean reported SE, and predicted SE;
+- coverage, mean completion, and seconds per fit.
+
+`sim$replicates` has one row per fit, with status and any warnings.
+
+## Refitting the model the formula assumes
+
+```{r refit, eval = has_mmrm}
+refit <- power.simulate(edland, N = 300, delta = 1.5, B = 10,
+                        analysis = c("oracle", "lmer", "mmrm"), seed = 1)
+refit$summary[, c("analysis", "power", "mcse", "predicted", "emp.sd",
+                  "mean.se", "predicted.se", "failed", "seconds")]
+```
+
+Ten replicates only show the mechanics. Planning decisions need hundreds to
+thousands (Monte Carlo SE \(\sqrt{p(1-p)/B}\), about 1.3 points at 80%
+power with \(B = 1000\)).
+
+The built-in engines are:
+
+- `"oracle"`: GLS with the true covariance.
+- `"mmrm"`: `mmrm::mmrm()` with unstructured covariance by visit (by group
+  if the specification's covariances differ) and Satterthwaite degrees of
+  freedom.
+- `"lmer"`: `lme4::lmer()` with random intercepts and slopes.
+- `"mmrm.adjusted"`: postbaseline change on group-by-visit and
+  baseline-by-visit.
+
+To fit a different mean model, pass `list(engine = , spec = )`. Any other
+analysis can be supplied as `function(data, spec)` returning `estimate`,
+`se`, and optionally `df`.
+
+## Starting from a fitted pilot
+
+A common workflow fits a mixed model to pilot data, computes the sample size
+with `lmmpower()`, and then checks that calculation by simulating trials
+from the same estimates. The pilot here is `lme4::sleepstudy`, which is
+public. The planned trial has the same 10 daily visits and a treatment that
+slows the mean slope by 30%.
+
+```{r pilot-fit}
+library(lme4)
+pilot <- lmer(Reaction ~ Days + (Days | Subject), data = sleepstudy)
+lp <- lmmpower(pilot, pct.change = 0.30, t = 0:9, power = 0.80)
+c(N = lp$N, n_per_arm = lp$n[1], delta = lp$delta)
+```
+
+The same variance components define a random-slope specification. Under
+complete follow-up, the marginal covariance that `lmmpower()` derives from
+the fit (the Diggle method) is exactly the one implied by these components,
+so the two calculations agree:
+
+```{r pilot-spec}
+vc <- VarCorr(pilot)$Subject
+pilot_spec <- longpower.spec("edland", t = 0:9,
+  sig2.int = vc[1, 1], sig.b0b1 = vc[1, 2], sig2.s = vc[2, 2],
+  sig2.e = sigma(pilot)^2)
+pilot_spec
+```
+
+Now simulate trials of the size `lmmpower()` proposed, with and without the
+assumed effect. Each trial is analyzed both with the known covariance
+(`"oracle"`) and by refitting the pilot's model (`"lmer"`):
+
+```{r pilot-sim}
+pilot_sim <- power.simulate(pilot_spec, N = ceiling(lp$N),
+  delta = c(0, lp$delta), B = 100, analysis = c("oracle", "lmer"), seed = 2)
+ps <- pilot_sim$summary
+data.frame(delta = round(ps$delta, 2), analysis = ps$analysis,
+  power = ps$power, mcse = round(ps$mcse, 3), predicted = round(ps$predicted, 3),
+  exact = round(ps$predicted.exact, 3), emp.sd = round(ps$emp.sd, 3),
+  mean.se = round(ps$mean.se, 3), warnings = ps$warnings)
+```
+
+The `predicted` column at the proposed \(N\) recovers the 80% target, which
+confirms that the specification and `lmmpower()` describe the same design.
+With \(B = 100\), the Monte Carlo SE is about 4 points, so this run only
+shows the mechanics. Use \(B \ge 1000\) for a planning decision.
+`warnings` counts fits where `lmer()` reported a problem, usually a
+convergence gradient slightly above its tolerance. Those fits are kept and
+their warnings are stored in `pilot_sim$replicates`.
+
+This checks the calculation under the pilot's own model. It does not account
+for uncertainty in the pilot estimates themselves (see `lmmpower()`'s
+`beta.CI` and `delta.CI`), and it assumes the trial population resembles
+the pilot. To study dropout, add `p` to the specification (which then
+requires `sig2.int` and `sig.b0b1`). For a marginal model, such as a `gee`
+or `mmrm` pilot, use `longpower.spec("diggle", t = , R = )` with the fitted
+marginal covariance.
+
+## Departures from the analytic assumptions
+
+All of these are arguments to `power.simulate()`:
+
+- **Misspecified mean:** `mean = function(time, visit, group, delta)` gives
+  the true means, and `estimand` gives the true contrast.
+- **Outcome-dependent dropout:** `dropout = function(y, u, group, time)`
+  returns each participant's last visit. It gets the complete outcomes and
+  independent uniforms. The default is MCAR loss from the specification's
+  retention.
+- **Off-schedule visits:** `visit.times = function(n, times)` returns
+  actual times. Covariance stays indexed by nominal visit, which is an
+  explicit generator choice.
+
+For example, a dropout hazard that rises with the previous residual:
+
+```{r mar-example, eval = FALSE}
+mar <- function(y, u, group, time) {
+  K <- ncol(y); last <- rep(K, nrow(y))
+  for (k in 2:K) {
+    z <- (y[, k - 1] - mean(y[, k - 1])) / sd(y[, k - 1])
+    out <- last == K & u[, k] < plogis(qlogis(0.06) + 0.6 * z)
+    last[out] <- k - 1
+  }
+  last
+}
+power.simulate(edland, N = 300, delta = 1.5, B = 1000, analysis = "lmer",
+               dropout = mar, cores = 4)
+```
+
+## Efficiency and reproducibility
+
+- **Streams:** replicate \(r\) uses the \(r\)-th L'Ecuyer-CMRG stream from
+  `seed`, so results do not depend on the number of workers or the chunk
+  size. The caller's random number state is restored.
+- **Common random numbers:** within a replicate, every sample size, effect
+  size, and analysis uses the same participants (residuals, dropout
+  uniforms, visit times), and smaller trials are prefixes of larger ones.
+  Comparisons between analyses or sample sizes are therefore much more
+  precise than separate runs. Group sizes are fixed at `N * allocation`.
+- **Parallel:** `cores` starts portable PSOCK workers with BLAS and OpenMP
+  threads set to 1, or pass your own cluster as `cl`. Workers load the
+  installed package.
+- **Resumable:** `out.dir` saves each chunk as it finishes. Rerunning the
+  same call skips finished chunks and refuses a directory written with
+  different settings.
+- **Failures:** errors and invalid estimates are recorded, never dropped,
+  and warnings are kept with each fit.
+
+The package's own examples and CRAN tests run only the `"oracle"` engine
+with small `B`. Refit engines, calibration checks, and parallel runs are
+tested off CRAN. Vignettes read stored results instead of running large
+simulations.
+
+## Worked application: endpoint analyses under attrition
+
+The script `clda-scenarios.R` in `system.file("simulation", package =
+"longpower")` uses `power.simulate()` to compare four analyses, all fitted
+with `mmrm` and unstructured covariance [@donohue2023splines]:
+
+- baseline-adjusted MMRM;
+- categorical cLDA;
+- spline cLDA (df 2);
+- spline cLDA (df 3) as a sensitivity analysis.
+
+The design has 7 visits over 18 months and the package's ADAS-cog
+covariance. The placebo mean is a smooth spline. The benefits (linear,
+nonlinear within the df-2 span, and delayed onset outside it) all reach 2.25
+points at 18 months. Losses go to 70% final retention, early, gradually or
+late (MCAR), or through observed-history MAR. One scenario adds
+off-schedule visits. Commands:
+
+```sh
+dir=$(Rscript -e 'cat(system.file("simulation", package = "longpower"))')
+Rscript "$dir/clda-scenarios.R" --mode quick --cores 2 --out clda-quick   # B = 50
+Rscript "$dir/clda-scenarios.R" --mode full --B 1000 --cores 8 --out clda-1000
+```
+
+```{r results}
+res <- read.csv(system.file("extdata", "clda-simulation-bounded.csv",
+                            package = "longpower"), stringsAsFactors = FALSE)
+writeLines(readLines(system.file("extdata", "clda-simulation-bounded-provenance.txt",
+                                 package = "longpower")))
+labels <- c(mmrm_adjusted = "adjusted MMRM", clda_categorical = "categorical cLDA",
+            clda_spline_df2 = "spline df 2", clda_spline_df3 = "spline df 3")
+res$analysis <- labels[res$analysis]
+pct <- function(x) round(100 * x, 1)
+```
+
+Every rate below has its own 95% Monte Carlo interval (Wilson, from the
+number of successful fits in that scenario). With \(B = 1000\), the interval
+half-width is about 2.5 points near 80% power and 1.4 points near 5%.
+Differences inside these intervals are not distinguishable.
+
+```{r mc-helpers}
+mci <- function(p, B, z = qnorm(0.975)) {
+  centre <- (p + z^2 / (2 * B)) / (1 + z^2 / B)
+  half <- z * sqrt(p * (1 - p) / B + z^2 / (4 * B^2)) / (1 + z^2 / B)
+  sprintf("%.1f to %.1f", 100 * (centre - half), 100 * (centre + half))
+}
+# The mean model is correct for the categorical analyses in every scenario,
+# and for the splines unless the benefit lies outside their span (delayed onset).
+res$mean_model <- ifelse(res$benefit == "delayed" & grepl("spline", res$analysis),
+                         "misspecified", "correct")
+```
+
+### Findings under correctly specified trajectories
+
+These rows exclude the delayed-onset spline fits. The linear benefit lies in
+both spline spans, and the nonlinear benefit lies exactly in the df-2 span.
+The df-3 basis (knots at 6 and 12 months) contains it only approximately, and
+its bias there is indistinguishable from zero.
+
+**Power with complete follow-up** (percent):
+
+```{r power-table}
+d <- subset(res, dropout == "none" & schedule == "nominal" & delta > 0 &
+            mean_model == "correct")
+with(d, data.frame(benefit, N, analysis, simulated = pct(power),
+  MC_95 = mci(power, ok), t_test = pct(power.t), predicted = pct(predicted),
+  failed))
+```
+
+**Type I error** (true effect 0), compared with the exact two-sided 5%, not
+the dominant-tail 2.5%. The last column is the rate implied by the SE ratio
+alone, \(2\Phi(-1.96\,r)\), assuming normal estimates:
+
+```{r null-table}
+n0 <- subset(res, delta == 0)
+with(n0, data.frame(loss = dropout, N, analysis, z_test = pct(power),
+  MC_95 = mci(power, ok), t_test = pct(power.t), t_MC_95 = mci(power.t, ok),
+  SE_ratio = round(mean.se / emp.sd, 3),
+  implied = pct(2 * pnorm(-qnorm(0.975) * mean.se / emp.sd))))
+```
+
+**Monotone attrition**: native (actual pattern), naive (complete-data
+variance at \(0.7N\)), and simulated power at \(N = 350\):
+
+```{r attrition}
+a <- subset(res, benefit == "nonlinear" & schedule == "nominal" & delta > 0 &
+            dropout %in% c("early", "gradual", "late", "mar"))
+with(a, data.frame(loss = dropout, analysis, simulated = pct(power),
+  MC_95 = mci(power, ok), native = pct(predicted), naive = pct(predicted.naive),
+  retained = round(completers, 3)))
+```
+
+For MAR, "native" is the MCAR analog with the same base hazard.
+
+**Bias, SE calibration, and coverage** at \(N = 350\) (true difference 2.25
+at 18 months). Coverage is of the nominal 95% Wald interval:
+
+```{r calibration}
+s <- subset(res, delta > 0 & N == 350 & mean_model == "correct")
+with(s, data.frame(benefit, schedule, loss = dropout, analysis,
+  bias = round(bias, 3), bias_MCSE = round(bias.mcse, 3),
+  SE_ratio = round(mean.se / emp.sd, 3), coverage = pct(coverage),
+  coverage_MC_95 = mci(coverage, ok)))
+```
+
+**Off-schedule visits: exact-time and nominal-visit estimands.** With
+jittered visits, the final visit happens at 18 months plus a random offset.
+Two targets then differ in principle:
+
+- the treatment difference at exactly 18 months (exact time, `target.time`),
+  which the spline contrast estimates from actual times;
+- the mean difference at the nominal final visit, averaged over its actual
+  times (nominal visit, `target.visit`), which the categorical analyses
+  estimate.
+
+The scenario script computes both targets and scores every analysis against
+each one:
+
+```{r off-schedule}
+j <- subset(res, schedule == "jitter")
+with(j, data.frame(analysis, target_time = target.time,
+  target_visit = round(target.visit, 5),
+  bias_time = round(bias, 4), bias_visit = round(bias.visit, 4),
+  bias_MCSE = round(bias.mcse, 4),
+  coverage_time = pct(coverage), coverage_visit = pct(coverage.visit),
+  MC_95 = mci(coverage, ok)))
+```
+
+In this scenario the two targets differ by less than \(10^{-4}\) points.
+Offsets are symmetric around the schedule, and the benefit is almost linear
+near 18 months, so the curvature term that separates the estimands is
+negligible. This scenario therefore shows that all analyses stay unbiased
+under off-schedule visits. It cannot show any difference between the
+estimands. That needs curvature near the final visit or offsets that do not
+average to zero (for example, visits that tend to run late). In those
+designs, check each analysis against the estimand it actually targets.
+
+```{r runtime}
+round(tapply(res$seconds, res$analysis, mean), 3)   # seconds per fit
+```
+
+What the stored run shows (\(B = 1000\)):
+
+- **Analytic predictions are close, and may be slightly optimistic.**
+  Simulated power runs from 2.6 points below to 1.2 points above the
+  known-covariance prediction (mean 1.1 below). No single scenario's 95%
+  interval excludes the prediction. The direction is consistent: 34 of the
+  34 nominal-schedule rows fall below the prediction. But the rows share
+  replicates across analyses and sample sizes (common random numbers), so
+  they are not independent confirmations.
+- **Type I error is modestly above 5%, and the cause is not established.**
+  The 16 null rates range from 5.5% to 6.5%. All exceed 5%, but only 2 of
+  the 16 intervals exclude it, and the cells share replicates. The reported
+  SE is smaller than the empirical SD in every scenario (SE ratio 0.95 to
+  0.98). If the estimates are normal, ratios in that range imply rates of
+  5.4% to 6.3%, which matches the observed average. That fits a familiar
+  explanation, finite-sample underestimation of the SE when a 7-visit
+  unstructured covariance is estimated with \(N = 200\) to 350. However,
+  each SE ratio has its own Monte Carlo error (about 2% relative), and
+  across cells it barely tracks the rejection rate. The study does not
+  isolate the mechanism, because it varies neither \(N\) nor the covariance
+  structure enough and does not compare Kenward-Roger (which also corrects
+  the SE) with Satterthwaite (which corrects only the degrees of freedom).
+  Satterthwaite \(t\) tests lowered rejection by at most 0.4 points. For a
+  confirmatory trial, either add a small margin to the analytic \(N\) or
+  simulate the planned analysis, including its small-sample method.
+- **Coverage is near nominal.** It ranges from 93.5% to 94.7%, and 3 of
+  the 38 intervals lie entirely below 95%. That agrees with the slightly
+  small SEs.
+- **Coincident analyses agree in simulation too.** Baseline-adjusted MMRM
+  and categorical cLDA differ by at most 0.5 points (they are fitted
+  separately to the same trials).
+- **The df-2 spline's gain is real when the benefit lies in its span.** For
+  linear and nonlinear benefits it has 8 to 11 points more power than the
+  categorical analyses at the same \(N\), with bias indistinguishable from
+  zero (every \(|\)bias\(|\) under 1.7 MC SEs).
+- **Native attrition calculations track the simulation.** Simulated power
+  follows the native ordering (early < gradual < late) for all four
+  analyses. Naive deflation is accurate only for early loss and is 6 to 12
+  points too pessimistic for gradual or late loss.
+- **Off-schedule visits** (SD about 3 weeks) left all analyses unbiased,
+  against either estimand (see the caveat above).
+- **Under observed-history MAR**, all analyses stayed unbiased with
+  near-nominal coverage. Power fell about 2 points below the MCAR analog,
+  partly because final retention was lower (0.67).
+
+### Misspecified trajectory: the delayed-onset example
+
+The delayed benefit starts at 6 months, a kink that neither spline basis can
+represent. The categorical analyses are still correctly specified here, so
+they act as a reference.
+
+```{r delayed}
+dl <- subset(res, benefit == "delayed")
+with(dl, data.frame(analysis, mean_model, simulated = pct(power),
+  MC_95 = mci(power, ok), predicted = pct(predicted),
+  bias = round(bias, 3), bias_MCSE = round(bias.mcse, 3),
+  coverage = pct(coverage), coverage_MC_95 = mci(coverage, ok)))
+```
+
+- The df-2 spline's final-time estimate is biased upward by about 0.19
+  points (9% of the effect, 8 MC SEs). Its simulated power (91.9%) is above
+  its own prediction (88.2%) **because of this bias**, so the extra power
+  is not an efficiency gain. Coverage is still 93.3%, because the bias is
+  only about a quarter of the estimate's SD. Coverage alone would therefore
+  not reveal the problem.
+- The df-3 bias (\(-0.04\), 1.6 MC SEs) is not distinguishable from zero,
+  and its power (80.4%) is not distinguishable from the categorical
+  analyses (about 79%).
+- This is one stress case. The size and sign of spline bias depend on where
+  the true trajectory leaves the basis span, so this result does not carry
+  over to other benefit shapes.
+
+The scenario script was also checked against an earlier, independent
+implementation that used different random streams. Across the 48 matching
+cells, rejection rates differed by at most 1.4 combined Monte Carlo SEs.
+
+## Limitations
+
+- The worked application has one covariance, one schedule, and one effect
+  size, so its conclusions apply to those designs.
+- The MAR mechanism is simple. Marginal retention alone does not determine
+  MAR operating characteristics.
+- Covariance is indexed by nominal visit even when visits are off schedule.
+- The off-schedule scenario does not separate the exact-time and
+  nominal-visit estimands (they differ by less than \(10^{-4}\) points
+  here).
+- Rows share replicates across analyses and sample sizes, so agreement in
+  direction across rows is weaker evidence than it looks.
+
+## References
