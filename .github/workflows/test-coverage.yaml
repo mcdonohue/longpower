@@ -28,12 +28,21 @@ jobs:
 
       - name: Test coverage
         run: |
-          covr::codecov(
+          coverage <- covr::package_coverage(
             quiet = FALSE,
             clean = FALSE,
             install_path = file.path(normalizePath(Sys.getenv("RUNNER_TEMP"), winslash = "/"), "package")
           )
+          print(coverage)
+          saveRDS(coverage, file.path(Sys.getenv("RUNNER_TEMP"), "coverage.rds"))
         shell: Rscript {0}
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: ${{ runner.temp }}/coverage.rds
+          if-no-files-found: error
 
       - name: Show testthat output
         if: always()
