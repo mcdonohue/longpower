@@ -59,6 +59,12 @@
     <li>
       <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
     </li>
+    <li>
+      <a href="../articles/simulation-planning.html">Checking power calculations by simulation</a>
+    </li>
+    <li>
+      <a href="../articles/spline-clda.html">Planning a natural-cubic-spline cLDA trial from pilot data</a>
+    </li>
   </ul>
 </li>
 <li>
@@ -362,7 +368,7 @@ as:</p>
         R = R, note = "N is *total* sample size and n is sample size in *each* group", 
         method = METHOD), class = "power.longtest")
 }
-&lt;bytecode: 0x55f62eae1418&gt;
+&lt;bytecode: 0x55803a6b27c8&gt;
 &lt;environment: namespace:longpower&gt;</code></pre>
 <p>The parameters include <code>delta</code>, the effect size (possibly
 vector); <code>u</code>, the list of covariate vectors or matrices
@@ -636,8 +642,10 @@ working example:</p>
 and last-visit endpoints, <code><a href="../articles/effective-sd.html">vignette("effective-sd")</a></code> covers
 approximations scaled from a pilot standard error, and
 <code><a href="../articles/power-curves.html">vignette("power-curves")</a></code> shows power curves across all of
-these workflows, including native versus naive attrition
-adjustments.</p>
+these workflows, including native versus naive attrition adjustments.
+<code><a href="../articles/spline-clda.html">vignette("spline-clda")</a></code> plans a natural-cubic-spline cLDA
+trial from pilot data, and <code><a href="../articles/simulation-planning.html">vignette("simulation-planning")</a></code>
+describes repeated-refit validation.</p>
 </div>
 <div class="section level2">
 <h2 class="unnumbered" id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>

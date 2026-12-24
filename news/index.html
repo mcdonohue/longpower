@@ -43,6 +43,12 @@
     <li>
       <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
     </li>
+    <li>
+      <a href="../articles/simulation-planning.html">Checking power calculations by simulation</a>
+    </li>
+    <li>
+      <a href="../articles/spline-clda.html">Planning a natural-cubic-spline cLDA trial from pilot data</a>
+    </li>
   </ul></li>
 <li>
   <a href="../news/index.html">Changelog</a>
@@ -73,6 +79,14 @@
 <ul><li>Add support for models fitted with the optional <code>mmrm</code> package. <code><a href="../reference/power.mmrm.html">power.mmrm()</a></code> accepts fitted models for last-visit endpoint calculations, including separate arm-specific fits and grouped covariance structures.</li>
 <li>Add a <code><a href="../reference/lmmpower.html">lmmpower.mmrm()</a></code> method for slope calculations using the Diggle and Liu-Liang methods. Proportional slope effects require a continuous-time coefficient; categorical-visit pilots can supply covariance for an explicit slope difference.</li>
 <li>Add effective-SD approximations. <code><a href="../reference/effective.sd.html">effective.sd()</a></code> records the standard error of a specific scalar pilot estimator or linear contrast, from a raw value or from Gaussian <code>lm</code>, <code>lmer</code>, <code>lme</code>, <code>gee</code>, or <code>mmrm</code> fits, together with the participant counts, count basis, covariance provenance, and assumptions. <code><a href="../reference/power.effective.sd.html">power.effective.sd()</a></code> gives normal-approximation power, sample size, detectable effect, or significance level for a two-arm trial, scaling the variance by 1/N. Placebo-only pilots may change allocation under a common-precision assumption; two-arm pilots keep the pilot allocation. Adjusted (for example Kenward-Roger) <code>mmrm</code> covariance is refused unless heuristic scaling is explicitly accepted.</li>
+<li>Add a natural-cubic-spline cLDA workflow (Donohue et al. 2023): <code><a href="../reference/spline.clda.basis.html">spline.clda.basis()</a></code> stores a prespecified basis centered at baseline, <code><a href="../reference/spline.clda.columns.html">spline.clda.columns()</a></code> gives numeric basis and treatment-product columns for <code><a href="https://openpharma.github.io/mmrm/latest-tag/reference/mmrm.html" class="external-link">mmrm::mmrm()</a></code> with unstructured covariance, <code><a href="../reference/spline.clda.contrast.html">spline.clda.contrast()</a></code> builds the final-time contrast from design-row differences, and <code><a href="../reference/clda.design.html">clda.design()</a></code> gives categorical or spline cLDA design rows.</li>
+<li>Add <code><a href="../reference/design.information.html">design.information()</a></code> and <code><a href="../reference/power.design.information.html">power.design.information()</a></code> for the expected-information variance of a scalar contrast under a fixed schedule, known or plug-in covariance, and monotone dropout, for any mean design (categorical cLDA, spline cLDA, baseline-adjusted MMRM).</li>
+<li>Add <code><a href="../reference/longpower.spec.html">longpower.spec()</a></code> and <code><a href="../reference/power.simulate.html">power.simulate()</a></code> for repeated-refit simulation of any design covered by the analytic functions (Diggle, Liu-Liang, Edland, Hu-Mackey-Thomas, CPRM, <code><a href="../reference/power.mmrm.html">power.mmrm()</a></code>, AR(1), and categorical or spline cLDA) or a custom design. Specifications reproduce the analytic sample sizes exactly; <code><a href="../reference/power.simulate.html">power.simulate()</a></code> refits known-covariance GLS, <code>mmrm</code>, <code>lmer</code>, baseline-adjusted MMRM, or a user function, supports misspecified means, outcome-dependent dropout, and off-schedule visits, and uses reproducible per-replicate streams, common random numbers, portable parallelism, resumable output, and failure accounting. <code><a href="../reference/design.information.html">design.information()</a></code> also accepts a specification.</li>
+<li>The Hu, Mackey, and Thomas formula assumes a common intercept for both groups (documented in <code><a href="../reference/longpower.spec.html">longpower.spec()</a></code>); the Edland formula estimates one intercept per group.</li>
+<li>Add an installed scenario study (<code>inst/simulation/clda-scenarios.R</code>) comparing baseline-adjusted MMRM, categorical cLDA, and spline cLDA, with a stored bounded validation run (<code>inst/extdata</code>). With off-schedule visits it scores each analysis against both the exact-time and the nominal-visit estimand.</li>
+<li>Add vignettes <code>spline-clda</code> and <code>simulation-planning</code>, and extend <code>power-curves</code> with the endpoint analyses and simulation checks. Its figures now use ggplot2 (Suggests), with coincident curves drawn once, pilot curves shown as differences from the oracle, and simulation results shown as calibration dot plots.</li>
+<li>
+<code><a href="../articles/simulation-planning.html">vignette("simulation-planning")</a></code> shows how to check a pilot-based calculation by simulation: fit a mixed model, compute the sample size with <code><a href="../reference/lmmpower.html">lmmpower()</a></code>, build the matching <code><a href="../reference/longpower.spec.html">longpower.spec()</a></code> from the fitted variance components, and simulate trials with <code><a href="../reference/power.simulate.html">power.simulate()</a></code> (<a href="https://github.com/mcdonohue/longpower/issues/2" class="external-link">#2</a>).</li>
 <li>Add <code><a href="../reference/retention.to.pattern.html">retention.to.pattern()</a></code> to convert monotone visit retention, as used by <code><a href="../reference/power.mmrm.html">power.mmrm()</a></code>, to the last-visit probabilities <code>p</code> used by Edland, Hu, and CPRM calculations.</li>
 <li>Add vignettes <code>effective-sd</code> (a tutorial on effective-SD approximations) and <code>power-curves</code> (power curves across the package’s workflows, including a comparison of native monotone-attrition adjustments with naive final-completer deflation).</li>
 </ul></div>
@@ -95,10 +109,11 @@
 </div>
 <div class="section level3">
 <h3 id="documentation-and-tests-1-1-0">Documentation and tests<a class="anchor" aria-label="anchor" href="#documentation-and-tests-1-1-0"></a></h3>
-<ul><li>Add a vignette for fitted <code>mmrm</code> models and effect uncertainty ranges; update the README and reference documentation, including sample-size conventions, endpoint effect units, approximation assumptions, and pilot-uncertainty limits.</li>
-<li>Expand regression and fitted-model integration tests, normalize rounded probabilities in the Hu reference fixture, and correct documentation tags, examples, and typographical errors. Tests that need the optional <code>gee</code> package are skipped when it is unavailable.</li>
-<li>Document that a vector <code>delta</code> in <code><a href="../reference/liu.liang.linear.power.html">liu.liang.linear.power()</a></code> gives a one-degree-of-freedom approximation, not an omnibus Wald test.</li>
-<li>Correct citation details for Diggle et al. (2002), Lu, Luo, and Chen (2008), Hu, Mackey, and Thomas (2021), and Ard and Edland (2011).</li>
+<ul><li><p>Compare baseline-adjusted change-score MMRM and raw-score cLDA explicitly in the power-curve vignette. Label the unadjusted raw-score endpoint as a reference, and use actual conditional baseline adjustment in the attrition comparisons. Use vector figures, a high-resolution bitmap fallback, and less crowded panel layouts for sharper HTML/RStudio viewing.</p></li>
+<li><p>Add a vignette for fitted <code>mmrm</code> models and effect uncertainty ranges; update the README and reference documentation, including sample-size conventions, endpoint effect units, approximation assumptions, and pilot-uncertainty limits.</p></li>
+<li><p>Expand regression and fitted-model integration tests, normalize rounded probabilities in the Hu reference fixture, and correct documentation tags, examples, and typographical errors. Tests that need the optional <code>gee</code> package are skipped when it is unavailable.</p></li>
+<li><p>Document that a vector <code>delta</code> in <code><a href="../reference/liu.liang.linear.power.html">liu.liang.linear.power()</a></code> gives a one-degree-of-freedom approximation, not an omnibus Wald test.</p></li>
+<li><p>Correct citation details for Diggle et al. (2002), Lu, Luo, and Chen (2008), Hu, Mackey, and Thomas (2021), and Ard and Edland (2011).</p></li>
 </ul></div>
 </div>
   </div>

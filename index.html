@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.12.1/css/v4-shims.min.css" integrity="sha256-wZjR52fzng1pJHwx4aV2AO3yyTOXrcDW7jBpJtTwVxw=" crossorigin="anonymous">
 <!-- clipboard.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.6/clipboard.min.js" integrity="sha256-inc5kl9MA1hkeYUt+EC3BhlIgyp/2jDIyBLS6k3UxPI=" crossorigin="anonymous"></script><!-- headroom.js --><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/headroom.min.js" integrity="sha256-AsUX4SJE1+yuDu5+mAVzJbuYNPHj/WroHuZ8Ir/CkE0=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/headroom/0.11.0/jQuery.headroom.min.js" integrity="sha256-ZX/yNShbjqsohH1k95liqY9Gd8uOiE1S4vZc+9KQ1K4=" crossorigin="anonymous"></script><!-- pkgdown --><link href="pkgdown.css" rel="stylesheet">
 <script src="pkgdown.js"></script><meta property="og:title" content="Sample Size Calculations for Longitudinal Data">
-<meta property="og:description" content="Compute power and sample size for linear models of longitudinal data. Supported models include mixed-effects models, marginal repeated measures models fit with mmrm, and models fit by generalized least squares and generalized estimating equations, and approximations scaled from the standard error of a pilot estimator. The package is described in Iddi and Donohue (2022) &lt;DOI:10.32614/RJ-2022-022&gt;. Relevant formulas are derived by Liu and Liang (1997) &lt;DOI:10.2307/2533554&gt;, Diggle et al (2002) &lt;ISBN:9780199676750&gt;, and Lu, Luo, and Chen (2008) &lt;DOI:10.2202/1557-4679.1098&gt;.">
+<meta property="og:description" content="Compute power and sample size for linear models of longitudinal data. Supported models include mixed-effects models, marginal repeated measures models fit with mmrm, and models fit by generalized least squares and generalized estimating equations. Also provided are approximations scaled from the standard error of a pilot estimator and expected-information calculations for constrained longitudinal designs, including natural cubic spline mean models (Donohue et al. 2023 &lt;DOI:10.1002/pst.2285&gt;). The package is described in Iddi and Donohue (2022) &lt;DOI:10.32614/RJ-2022-022&gt;. Relevant formulas are derived by Liu and Liang (1997) &lt;DOI:10.2307/2533554&gt;, Diggle et al (2002) &lt;ISBN:9780199676750&gt;, and Lu, Luo, and Chen (2008) &lt;DOI:10.2202/1557-4679.1098&gt;.">
 <!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js" integrity="sha256-nvJJv9wWKEm88qvoQl9ekL2J+k/RWIsaSScxxlsrv8k=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/config/TeX-AMS-MML_HTMLorMML.js" integrity="sha256-84DKXVJXs0/F8OTMzX4UR909+jtl4G7SPypPavF+GfA=" crossorigin="anonymous"></script><!--[if lt IE 9]>
 <script src="https://oss.maxcdn.com/html5shiv/3.7.3/html5shiv.min.js"></script>
 <script src="https://oss.maxcdn.com/respond/1.4.2/respond.min.js"></script>
@@ -59,6 +59,12 @@
     </li>
     <li>
       <a href="articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
+    </li>
+    <li>
+      <a href="articles/simulation-planning.html">Checking power calculations by simulation</a>
+    </li>
+    <li>
+      <a href="articles/spline-clda.html">Planning a natural-cubic-spline cLDA trial from pilot data</a>
     </li>
   </ul>
 </li>
@@ -126,6 +132,11 @@
 <span>                             count.basis <span class="op">=</span> <span class="st">"randomized"</span><span class="op">)</span></span>
 <span><span class="fu">longpower</span><span class="fu">::</span><span class="fu"><a href="reference/power.effective.sd.html">power.effective.sd</a></span><span class="op">(</span><span class="va">e</span>, delta <span class="op">=</span> <span class="fl">0.5</span>, power <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span></span></code></pre></div>
 <p>The target difference must be chosen explicitly; the pilot estimate is not used. See <code><a href="articles/effective-sd.html">vignette("effective-sd", package = "longpower")</a></code> for assumptions, fitted-model contrasts, and sensitivity scenarios, and <code><a href="articles/power-curves.html">vignette("power-curves", package = "longpower")</a></code> for a comparison of the package’s methods, including native versus naive attrition adjustments.</p>
+</div>
+<div class="section level2">
+<h2 id="spline-clda-and-simulation">Spline cLDA and simulation<a class="anchor" aria-label="anchor" href="#spline-clda-and-simulation"></a>
+</h2>
+<p><code><a href="reference/spline.clda.basis.html">spline.clda.basis()</a></code>, <code><a href="reference/spline.clda.columns.html">spline.clda.columns()</a></code>, and <code><a href="reference/spline.clda.contrast.html">spline.clda.contrast()</a></code> support a natural-cubic-spline cLDA fitted with <code>mmrm</code> and unstructured covariance; <code><a href="reference/design.information.html">design.information()</a></code> gives expected-information power for the actual mean design under monotone dropout. See <code><a href="articles/spline-clda.html">vignette("spline-clda", package = "longpower")</a></code> and <code><a href="articles/simulation-planning.html">vignette("simulation-planning", package = "longpower")</a></code>. <code><a href="reference/longpower.spec.html">longpower.spec()</a></code> and <code><a href="reference/power.simulate.html">power.simulate()</a></code> check any of the package’s analytic calculations by repeated refits.</p>
 <p>Effect uncertainty ranges are conditional on the pilot covariance. If an effect interval includes zero, its upper sample-size bound is infinite. The package retains its dominant-tail normal approximation for two-sided power, which returns <code>sig.level / 2</code> at zero effect; these are large-sample calculations, without a Kenward-Roger or Satterthwaite adjustment.</p>
 </div>
 </div>
