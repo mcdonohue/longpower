@@ -10,9 +10,9 @@ edland.linear.power(
   power = NULL,
   t = NULL,
   lambda = 1,
-  sig2.int = 0,
+  sig2.int = NULL,
   sig2.s = NULL,
-  sig.b0b1 = 0,
+  sig.b0b1 = NULL,
   sig2.e = NULL,
   sig2.int_2 = NULL,
   sig2.s_2 = NULL,
@@ -36,11 +36,15 @@ edland.linear.power(
 
 \item{lambda}{allocation ratio (sample size group 1 divided by sample size group 2)}
 
-\item{sig2.int}{variance of random intercepts, group 1}
+\item{sig2.int}{variance of random intercepts, group 1. Required when
+\code{p} or \code{p_2} specifies dropout; with complete follow-up it does not affect
+the result and is taken as 0 if omitted.}
 
 \item{sig2.s}{variance of random slopes, group 1}
 
-\item{sig.b0b1}{covariance of random slopes and intercepts,group 1}
+\item{sig.b0b1}{covariance of random slopes and intercepts, group 1. Required
+when \code{p} or \code{p_2} specifies dropout; taken as 0 if omitted with complete
+follow-up.}
 
 \item{sig2.e}{residual variance, group 1}
 
@@ -63,7 +67,7 @@ edland.linear.power(
 \item{tol}{not used (no root finding used in this implementation).}
 }
 \value{
-One of the number of subject required per arm, the \code{power}, or detectable effect size
+One of the number of subjects required per arm, the \code{power}, or detectable effect size
 given \code{sig.level} and the other parameter estimates.
 }
 \description{
@@ -109,10 +113,10 @@ the covariance of random intercepts and slopes.  When \code{p} and/or \code{p_2}
 specified, \code{edland.linear.power} requires specification of these parameters.
 (These are part of the standard output of lmer and other software fitting
 REML models.)  These parameters are specified by \code{sig2.int} and \code{sig.b0b1} (group 1),
-and \code{sig2.int_2} and \code{sigb0b1_2} (group 2).
+and \code{sig2.int_2} and \code{sig.b0b1_2} (group 2).
 \item different variance parameters across groups is accommodated by the variance
-arguments \code{sig2.int_2}, \code{sig.b0b1_2}, \code{sig2.s}_2 and \code{sig2.e_2}, analogous to the
-the corresponding arguments within group 1.  These values default to
+arguments \code{sig2.int_2}, \code{sig.b0b1_2}, \code{sig2.s_2} and \code{sig2.e_2}, analogous to
+the corresponding arguments within group 1.  These values default
 to the corresponding group 1 variables (equal variance across groups).
 \item The parameter \code{t} is the design vector. For example, a one year trial with
 observations every three months would specify \code{t = c(0, .25, .5, .75, 1)}.
@@ -129,11 +133,12 @@ edland.linear.power(delta=1.5, t=t, sig2.s = 24, sig2.e = 10, sig.level=0.05, po
 
 }
 \references{
-Ard and Edland, S.D. (2011) Power calculations for clinical trials in Alzheimer's disease.
-\emph{Journal of Alzheimer's Disease.} 21:369-377.
+Ard, M.C. and Edland, S.D. (2011) Power calculations for clinical trials in Alzheimer's disease.
+\emph{Journal of Alzheimer's Disease.} 26 Suppl 3:369-377.
 }
 \seealso{
-\code{\link{lmmpower}}, \code{\link{diggle.linear.power}}, \code{\link{liu.liang.linear.power}}, \code{\link{hu.mackey.thomas.linear.power}}
+\code{\link{lmmpower}}, \code{\link{diggle.linear.power}}, \code{\link{liu.liang.linear.power}}, \code{\link{hu.mackey.thomas.linear.power}},
+\code{\link{retention.to.pattern}} to convert visit retention to \code{p}
 }
 \author{
 Michael C. Donohue, Steven D. Edland

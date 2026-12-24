@@ -19,8 +19,9 @@ c(
       person("K. Y.", "Liang"),
       person("S. L.", "Zeger")),
     year = 2002,
-    edition = "Second Edition",
-    publisher = "Oxford Statistical Science Serires"
+    edition = "Second",
+    publisher = "Oxford University Press",
+    series = "Oxford Statistical Science Series"
   ),
   bibentry(
     bibtype="Article",
@@ -43,7 +44,8 @@ c(
     journal = "International Journal of Biostatistics",
     volume = "4",
     number = "1",
-    pages = "937-47"),
+    pages = "Article 9",
+    doi = "10.2202/1557-4679.1098"),
   bibentry(bibtype="Article",
     title="Power and sample size for random coefficient regression models in randomized experiments with monotone missing data",
     author=c(person("Nan", "Hu"), person("Howard", "Mackey"), person("Ronald", "Thomas")),
@@ -52,5 +54,5 @@ c(
     number="4",
     pages="806-824",
     year="2021",
-    publisher="R Foundation for Statistical Computing")
+    doi="10.1002/bimj.202000184")
 )

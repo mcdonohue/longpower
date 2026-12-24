@@ -1,0 +1,224 @@
+---
+title: "Effective-SD approximations from a pilot standard error"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Effective-SD approximations from a pilot standard error}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(longpower)
+has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
+has_emmeans <- requireNamespace("emmeans", quietly = TRUE)
+```
+
+A quick way to plan a trial is to take the standard error (SE) of the
+estimator you intend to use from a pilot study and assume that its variance
+shrinks in proportion to the number of participants. `effective.sd()`
+records that SE and the assumptions needed to scale it, and
+`power.effective.sd()` turns it into power, sample size, or a detectable
+effect. This vignette explains what the approximation does and does not
+justify. See `vignette("longpower")` and `vignette("mmrm")` for the
+covariance-based methods, and `vignette("power-curves")` for a side-by-side
+comparison.
+
+## Which standard error?
+
+The input is the SE of the **specific estimator** the future analysis will
+use: a mean, a change from baseline, a slope, a final-visit treatment
+difference, or another scalar linear function of model coefficients. It is
+not the outcome's marginal SD and not a model's residual SD. Its units must
+match the target treatment effect. The pilot point estimate is kept as
+provenance only. The treatment effect for planning must be chosen
+explicitly, and the calculation is never post hoc power.
+
+For a fitted model, the target is \(\hat\theta = c^T\hat\beta\) with
+\(s_0^2 = c^T\widehat{\mathrm{Var}}(\hat\beta)c\), so a final-visit
+difference includes the covariance between the treatment main effect and the
+treatment-by-visit interaction.
+
+## Two normalizations
+
+**Placebo-only pilot.** With \(m_0\) participants and one-arm estimator SE
+\(s_0\), the per-participant variance is \(a_0 = m_0 s_0^2\) and the effective
+SD is \(\sqrt{a_0}\). If each future arm replicates that estimator
+independently with the same per-participant precision,
+\[
+\mathrm{Var}(\hat\Delta) \approx a_0\left(\frac1{n_1}+\frac1{n_2}\right)
+= \frac{a_0 (1+\lambda)^2/\lambda}{N}, \qquad \lambda = n_1/n_2 .
+\]
+The allocation can then be changed. This does not hold in general for joint
+two-arm models with a shared baseline mean (as in
+`hu.mackey.thomas.linear.power()`), shared covariate or nuisance parameters,
+or different arm variances.
+
+**Two-arm pilot.** With arm counts \(n_{10}, n_{20}\), \(N_0 = n_{10} +
+n_{20}\) and the SE \(s_{\Delta0}\) of the actual pilot contrast, the
+total-sample factor is \(A_0 = N_0 s_{\Delta0}^2\), so at the same allocation
+\(\mathrm{Var}(\hat\Delta_N) \approx A_0/N\) and \(SE_N \approx
+s_{\Delta0}\sqrt{N_0/N}\). The descriptive effective SD is
+\(s_{\Delta0}/\sqrt{1/n_{10} + 1/n_{20}}\), which is \(s_{\Delta0}\sqrt{N_0}/2\)
+for balanced arms. Note the factors: a balanced two-arm pilot of 100 per arm
+with contrast SE \(\sqrt2 \times 0.2\) is equivalent to a 100-participant
+placebo pilot with one-arm SE 0.2, not to one with SE \(\sqrt2\times0.2\).
+
+A single contrast SE does not identify the two arms' separate information.
+With unequal arm variances or shared covariate adjustment, the normalized SD
+depends on allocation, so the two-arm route keeps the pilot allocation and
+rejects a different `lambda`.
+
+## Raw SE inputs
+
+```{r raw}
+e0 <- effective.sd(se = 0.2, pilot.n = 100, pilot = "placebo",
+                   count.basis = "analyzed", label = "mean change at week 24",
+                   units = "points")
+e0
+power.effective.sd(e0, n = 100, delta = 0.5)
+
+e2 <- effective.sd(se = sqrt(2) * 0.2, pilot.n = c(100, 100),
+                   pilot = "two.arm", count.basis = "analyzed")
+power.effective.sd(e2, n = 100, delta = 0.5)$power
+```
+
+Both give effective SD 2 and the same power. For 80% power with a difference
+of 0.5 the design needs a total of
+`r format(power.effective.sd(e0, delta = 0.5, power = 0.8)$N, digits = 9)`
+before rounding. Enrollment is rounded up per arm:
+
+```{r rounding}
+design <- power.effective.sd(e0, delta = 0.5, power = 0.8)
+c(fractional = design$N, enrolled = sum(ceiling(design$n)))
+```
+
+The placebo route can change allocation; the two-arm route cannot:
+
+```{r allocation, error=TRUE}
+power.effective.sd(e0, delta = 0.5, power = 0.8, lambda = 2)$n
+unequal <- effective.sd(se = 2 * sqrt(1/60 + 1/40), pilot.n = c(60, 40),
+                        pilot = "two.arm", count.basis = "randomized")
+unequal$sd
+power.effective.sd(unequal, delta = 0.5, power = 0.8)$n
+power.effective.sd(unequal, delta = 0.5, power = 0.8, lambda = 1)
+```
+
+## A placebo slope from a mixed model
+
+Treat `sleepstudy` as a placebo-only pilot of 18 participants with complete,
+balanced follow-up over days 0 to 9. The target estimator is the slope, in
+ms per day:
+
+```{r slope}
+fit <- lme4::lmer(Reaction ~ Days + (Days | Subject), lme4::sleepstudy)
+slope <- effective.sd(fit, parameter = "Days", pilot.n = 18,
+                      pilot = "placebo", count.basis = "analyzed",
+                      units = "ms/day")
+slope$se
+power.effective.sd(slope, delta = 3, power = 0.8)$n
+lmmpower(fit, delta = 3, t = 0:9, power = 0.8)$n
+```
+
+The target slope difference of 3 ms/day is a design choice, not the pilot
+estimate. Here the two calculations agree because, with the same complete
+schedule, the fixed-effect slope variance from `lmer()` is the GLS slope
+variance that Diggle's formula uses. They would differ if the future
+schedule, follow-up, or retention differed from the pilot. `lmmpower()` can
+recompute for a new schedule `t`; the effective SD cannot.
+
+## A two-arm, covariate-adjusted endpoint with missing data
+
+`mmrm::fev_data` has 200 randomized participants (95 TRT, 105 PBO), with
+missing visits; 3 TRT participants have no FEV1 observations, so 197 are
+analyzed. The target is the TRT minus PBO difference at visit 4, adjusted for
+race and sex. Its contrast includes the main effect and the visit-4
+interaction:
+
+```{r endpoint, eval=has_mmrm}
+pilot <- mmrm::mmrm(FEV1 ~ RACE + SEX + ARMCD * AVISIT + us(AVISIT | USUBJID),
+                    data = mmrm::fev_data)
+target <- c(ARMCDTRT = 1, "ARMCDTRT:AVISITVIS4" = 1)
+e_rand <- effective.sd(pilot, contrast = target, pilot.n = c(95, 105),
+                       pilot = "two.arm", count.basis = "randomized",
+                       label = "TRT - PBO at VIS4", units = "FEV1 units")
+e_rand
+power.effective.sd(e_rand, delta = 2, power = 0.8)[c("N", "n")]
+```
+
+With `count.basis = "randomized"`, projected sizes are randomized
+participants and embed the pilot's missing-data pattern, including the three
+participants without data. On the analyzed basis the counts and allocation
+change:
+
+```{r analyzed, eval=has_mmrm}
+e_anl <- effective.sd(pilot, contrast = target, pilot.n = c(92, 105),
+                      pilot = "two.arm", count.basis = "analyzed")
+power.effective.sd(e_anl, delta = 2, power = 0.8)[c("N", "n")]
+```
+
+Do not apply another dropout inflation to these results: the pilot SE already
+reflects the pilot's loss pattern. If the future retention or schedule
+differs, use an information calculation such as `power.mmrm()` (see
+`vignette("mmrm")`) or simulation.
+
+If the pilot used Kenward-Roger or empirical coefficient covariance,
+`effective.sd()` refuses unless `allow.adjusted = TRUE`, because scaling an
+adjusted SE by \(1/N\) is heuristic. Refitting with the default asymptotic
+covariance avoids this.
+
+## Using an emmeans contrast
+
+`emmeans` is not required. A one-row contrast's SE can be supplied through the
+raw route, recording how it was computed:
+
+```{r emmeans, eval=has_mmrm && has_emmeans}
+emm <- emmeans::emmeans(pilot, ~ ARMCD, at = list(AVISIT = "VIS4"))
+ct <- summary(emmeans::contrast(emm, "revpairwise"))
+ct
+e_emm <- effective.sd(se = ct$SE, pilot.n = c(95, 105), pilot = "two.arm",
+                      count.basis = "randomized",
+                      se.type = "emmeans TRT - PBO at VIS4 (mmrm asymptotic)")
+all.equal(e_emm$se, e_rand$se)
+```
+
+Use only a single scalar linear contrast. A multi-row result, a
+multi-degree-of-freedom test, or a back-transformed response-scale estimate
+is not a valid input.
+
+## Sensitivity to the pilot SE
+
+The effective SD is estimated. Rather than inventing confidence limits,
+examine plausible scenarios. These are sensitivity scenarios, not confidence
+intervals:
+
+```{r sensitivity}
+scenario <- c(smaller = 0.8, pilot = 1, larger = 1.25)
+sizes <- sapply(scenario, function(k) {
+  e <- effective.sd(se = k * 0.2, pilot.n = 100, pilot = "placebo",
+                    count.basis = "analyzed")
+  d <- power.effective.sd(e, delta = 0.5, power = 0.8)
+  c(effective.sd = e$sd, N = d$N, enrolled = sum(ceiling(d$n)))
+})
+round(sizes, 2)
+```
+
+Required sample size scales with the square of the SE, so a 25% larger SE
+needs about 56% more participants.
+
+## Cautions
+
+- **Pilot precision is uncertain.** A small pilot can badly under- or
+  overstate the SE. Report sensitivity scenarios.
+- **Changed schedules or retention.** The SE reflects the pilot's schedule and
+  missing data. Use `power.mmrm()`, `edland.linear.power()`, or simulation for
+  a different design, rather than ad hoc inflation.
+- **Shared baseline constraints.** A common-baseline analysis
+  (`hu.mackey.thomas.linear.power()`) is not two independent one-arm
+  estimators, so a placebo pilot's SE does not replicate it.
+- **Heteroscedastic reallocation.** If arm variances differ, neither a single
+  two-arm contrast SE nor a placebo SE justifies changing the allocation.
+- **Finite-sample degrees of freedom.** The calculation is asymptotic normal.
+  A pilot's degrees of freedom cannot simply be carried over or set to
+  `2n - 2`. As elsewhere in the package, two-sided power uses the dominant
+  tail, giving `sig.level / 2` at zero effect.

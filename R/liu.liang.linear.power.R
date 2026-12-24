@@ -6,6 +6,13 @@
 #' The parameters \code{u}, \code{v}, and \code{Pi} are expected to be the same
 #' length and sorted with respect to each other. See Liu and Liang (1997) and
 #' package vignette for more details.
+#'
+#' A vector \code{delta} is reduced to the scalar noncentrality
+#' \eqn{\delta'\Sigma_1\delta}{delta' Sigma1 delta} and used in the same normal
+#' approximation as a scalar effect. This is the power of a one-degree-of-freedom
+#' test of the contrast in the known direction of \code{delta}, not of a
+#' multi-degree-of-freedom omnibus Wald (chi-square) test, which requires more
+#' subjects for the same alternative.
 #' 
 #' @param N The total sample size. This formula can accommodate unbalanced
 #' group allocation via \code{Pi}. See Liu and Liang (1997) for more details
@@ -22,7 +29,7 @@
 #' @param power power
 #' @param Pi the proportion of covariates of each type
 #' @param alternative one- or two-sided test
-#' @param tol	numerical tolerance used in root finding.
+#' @param tol retained for compatibility; analytic inversions are used.
 #' @seealso \code{\link{lmmpower}}
 #' @references Liu, G. and Liang, K. Y. (1997) Sample size calculations for
 #' studies with correlated observations. \emph{Biometrics}, 53(3), 937-47.
@@ -81,7 +88,7 @@
 #' sig2.s <- 24
 #' # residual var
 #' sig2.e <- 10
-#' # covariance of slope and intercep
+#' # covariance of slope and intercept
 #' cov.s.i <- 0.8*sqrt(sig2.i)*sqrt(sig2.s)
 #' 
 #' cov.t <- function(t1, t2, sig2.i, sig2.s, cov.s.i){
@@ -157,66 +164,66 @@ liu.liang.linear.power <- function(N=NULL, delta=NULL, u=NULL, v=NULL, sigma2=1,
 
   if(sum(c(!is.null(R), !is.null(R.list))) != 1) 
     stop("Exactly one of R or R.list must be specified.")
-  if(sum(Pi) != 1) 
-    stop("Pi must sum to 1.")
+  if (!is.list(u) || !is.list(v) || length(u) == 0L || length(u) != length(v))
+    stop("'u' and 'v' must be nonempty lists of the same length")
+  if (!is.numeric(Pi) || length(Pi) != length(u) || any(!is.finite(Pi)) ||
+      any(Pi < 0) || abs(sum(Pi) - 1) > 1e-8)
+    stop("Pi must have one nonnegative probability per covariate type and sum to 1.")
 
   if(!is.null(R)){ # make list of Rs
-    R.list <- lapply(1:length(u), function(i) R)
+    R.list <- lapply(seq_along(u), function(i) R)
   }
 
+  if (length(R.list) != length(u)) stop("R.list and u must have the same length")
   # invert R.list
-  Rinv <- lapply(1:length(R.list), 
+  Rinv <- lapply(seq_along(R.list),
     function(i){
       R <- R.list[[i]]
+      observations <- NROW(u[[i]])
       # if R is not a matrix, we assume exchangeable correlation structure
-      if(is.null(dim(R)) & length(R) == 1 & length(u[[i]]) > 1){
-        R <- matrix(R, length(u[[i]]), length(u[[i]])) + diag(1-R,length(u[[i]]))
-      }else if(is.null(dim(R)) & length(R) == 1 & length(u[[i]]) == 1){
-        R <- matrix(R, length(u[[i]]), length(u[[i]]))
+      if(is.null(dim(R)) & length(R) == 1 & observations > 1){
+        R <- matrix(R, observations, observations) + diag(1-R,observations)
+      }else if(is.null(dim(R)) & length(R) == 1 & observations == 1){
+        R <- matrix(R, observations, observations)
       }
       return(solve(R))
     }
   )
 
-  n.body <- quote({
-    Ipl <- 0
-    for(i in 1:length(u)) 
-    Ipl <- Ipl + Pi[i]*t(u[[i]])%*%Rinv[[i]]%*%v[[i]]
-    Ipl <- Ipl/sigma2   
+  Ipl <- Ill <- 0
+  for (i in seq_along(u)) {
+    Ipl <- Ipl + Pi[i] * t(u[[i]]) %*% Rinv[[i]] %*% v[[i]]
+    Ill <- Ill + Pi[i] * t(v[[i]]) %*% Rinv[[i]] %*% v[[i]]
+  }
+  Illinv <- solve(Ill)
+  Sigma1 <- 0
+  for (i in seq_along(u)) {
+    residual <- u[[i]] - v[[i]] %*% Illinv %*% t(Ipl)
+    Sigma1 <- Sigma1 + Pi[i] * t(residual) %*% Rinv[[i]] %*% residual
+  }
+  if (is.null(delta)) {
+    if (nrow(Sigma1) != 1L)
+      stop("solving for 'delta' requires a scalar effect")
+    magnitude <- NULL
+    variance <- sigma2 / Sigma1[1, 1]
+  } else {
+    magnitude <- sqrt(as.numeric(t(delta) %*% Sigma1 %*% delta))
+    variance <- sigma2
+  }
+  if (is.null(sigma2)) {
+    z <- qnorm(sig.level / ifelse(alternative == "two.sided", 2, 1), lower.tail = FALSE) +
+      qnorm(power)
+    if (z <= 0) stop("target power must exceed the zero-effect power")
+    sigma2 <- N * magnitude^2 / z^2
+  } else {
+    calculated <- .longpower_normal(N, magnitude, power, sig.level,
+                                   as.numeric(variance), alternative)
+    N <- calculated$n
+    if (is.null(delta)) delta <- calculated$delta
+    power <- calculated$power
+    sig.level <- calculated$sig.level
+  }
 
-    Ill <- 0
-    for(i in 1:length(u)) 
-    Ill <- Ill + Pi[i]*t(v[[i]])%*%Rinv[[i]]%*%v[[i]]
-    Illinv <- solve(Ill/sigma2)
-
-    Sigma1 <- 0
-    for(i in 1:length(u)) 
-      Sigma1 <- Sigma1 + Pi[i]*(t(u[[i]])-Ipl%*%Illinv%*%t(v[[i]]))%*%Rinv[[i]]%*%
-      (u[[i]]-v[[i]]%*%Illinv%*%t(Ipl))
-    Sigma1 <- Sigma1/sigma2
-
-    (qnorm(1-ifelse(alternative=="two.sided", sig.level/2, sig.level)) + 
-      qnorm(power))^2/
-      (delta%*%Sigma1%*%delta)[1,1]
-  })
-  
-  if(is.null(N))
-    N <- eval(n.body)
-  else if (is.null(sig.level)) 
-    sig.level <- uniroot(function(sig.level) eval(n.body) - N, 
-      c(1e-10, 1-1e-10), tol=tol, extendInt = "yes")$root
-  else if (is.null(power)) 
-    power <- uniroot(function(power) eval(n.body) - N, 
-      c(1e-3, 1-1e-10), tol=tol, extendInt = "yes")$root
-  else if (is.null(delta)) 
-    delta <- uniroot(function(delta) eval(n.body) - N, 
-      sqrt(sigma2) * c(1e-7, 1e+7), tol=tol, extendInt = "downX")$root
-  else if (is.null(sigma2)) 
-    sigma2 <- uniroot(function(sigma2) eval(n.body) - N, 
-      delta * c(1e-7, 1e+7), tol=tol, extendInt = "yes")$root
-  else # Shouldn't happen
-    stop("internal error", domain = NA)
-  
   METHOD <- "Longitudinal linear model power calculation (Liu & Liang, 1997)"
   structure(list(N = N, n = N*Pi, delta = delta, sigma2 = sigma2, 
     sig.level = sig.level, power = power, alternative = alternative,

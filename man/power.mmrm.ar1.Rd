@@ -12,7 +12,7 @@ power.mmrm.ar1(
   rb = NULL,
   sigmab = NULL,
   lambda = 1,
-  times = 1:length(ra),
+  times = seq_along(ra),
   delta = NULL,
   sig.level = 0.05,
   power = NULL,
@@ -23,21 +23,25 @@ power.mmrm.ar1(
 \arguments{
 \item{N}{total sample size}
 
-\item{rho}{AR(1) correlation parameter}
+\item{rho}{AR(1) correlation parameter strictly between -1 and 1. When
+missing, root finding is restricted to the nonnegative branch; a solution
+must be bracketed in that interval.}
 
-\item{ra}{retention in group a}
+\item{ra}{retention probabilities in group a, in visit order. Must be
+positive, nonincreasing, and at most 1.}
 
 \item{sigmaa}{standard deviation of observation of interest in group a}
 
-\item{rb}{retention in group a (assumed same as \code{ra} if left blank)}
+\item{rb}{retention in group b (assumed same as \code{ra} if left blank)}
 
 \item{sigmab}{standard deviation of observation of interest in group b. If
-NULL, \code{sigmab} is assumed same as \code{sigmaa}. If not NULL,
-\code{sigmaa} and \code{sigmab} are averaged.}
+NULL, \code{sigmab} is assumed equal to \code{sigmaa}. Each group's
+endpoint variance is used separately.}
 
-\item{lambda}{allocation ratio}
+\item{lambda}{allocation ratio (sample size group a divided by group b)}
 
-\item{times}{observation times}
+\item{times}{strictly increasing observation times, in units of the AR(1)
+lag. Negative \code{rho} requires integer time differences.}
 
 \item{delta}{effect size}
 
@@ -47,11 +51,12 @@ NULL, \code{sigmab} is assumed same as \code{sigmaa}. If not NULL,
 
 \item{alternative}{one- or two-sided test}
 
-\item{tol}{numerical tolerance used in root finding.}
+\item{tol}{numerical tolerance for root finding (used only when solving
+for \code{rho} in \code{power.mmrm.ar1}).}
 }
 \value{
-The number of subject required per arm to attain the specified
-\code{power} given \code{sig.level} and the other parameter estimates.
+An object of class \code{power.htest}, including total sample size
+\code{N}, arm sizes \code{n1} and \code{n2}, and the calculated parameter.
 }
 \description{
 This function performs the sample size calculation for a mixed model of
@@ -69,7 +74,8 @@ for(J in c(2,4))
 for(aJ in (1:4)/10)
 for(p1J in c(0, c(1, 3, 5, 7, 9)/10)){
   rJ <- 1-aJ
-  r <- seq(1, rJ, length = J)
+  # constant attrition per interval: retention at visit j is rJ^((j-1)/(J-1))
+  r <- rJ^((0:(J-1))/(J-1))
   # p1J = p^(J-1)
   tab <- c(tab, power.mmrm.ar1(rho = p1J^(1/(J-1)), ra = r, sigmaa = 1, 
     lambda = 1, times = 1:J,
@@ -99,7 +105,7 @@ power.mmrm.ar1(N=80, rho=0.6, ra=ra, sigmaa=1, rb = rb,
 power.mmrm.ar1(N=84, rho=0.6, ra=ra, sigmaa=1, rb = rb,
                lambda = 2, power = 0.904, delta = 0.9, sig.level = NULL)
 
-# Extracting paramaters from gls objects with AR1 correlation
+# Extracting parameters from gls objects with AR1 correlation
 
 # Create time index:
 Orthodont$t.index <- as.numeric(factor(Orthodont$age, levels = c(8, 10, 12, 14)))

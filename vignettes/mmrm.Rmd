@@ -1,0 +1,160 @@
+---
+title: "Using fitted mmrm models and effect uncertainty ranges"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Using fitted mmrm models and effect uncertainty ranges}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(longpower)
+has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
+```
+
+The `mmrm` package fits marginal models with a directly specified residual
+covariance. It does not estimate random intercept and slope components. Its
+residual covariance, rather than the covariance of its coefficient estimates,
+is the input needed for the calculations below. These examples require the
+optional `mmrm` package.
+
+## Last-visit endpoint with dropout
+
+A common trial estimand is the treatment difference at the final visit, with
+separate means at each visit. Fit a suitable pilot model and supply prospective
+retention and a target difference in outcome units:
+
+```{r endpoint, eval=has_mmrm}
+fit <- mmrm::mmrm(
+  FEV1 ~ RACE + SEX + ARMCD * AVISIT + us(AVISIT | USUBJID),
+  data = mmrm::fev_data
+)
+covariance <- mmrm::component(fit, "varcor")
+covariance
+retention <- c(1, 0.9, 0.8, 0.7)
+design <- power.mmrm(object = fit, ra = retention, delta = 2, power = 0.8)
+design
+ceiling(c(arm_a = design$n1, arm_b = design$n2))
+```
+
+The rows of the residual covariance define visit order. The last row is the
+target endpoint, and its variance supplies the final-visit SD. The same
+calculation can be specified manually:
+
+```{r manual, eval=has_mmrm}
+manual <- power.mmrm(
+  Ra = stats::cov2cor(covariance), ra = retention,
+  sigmaa = sqrt(tail(diag(covariance), 1)), delta = 2, power = 0.8
+)
+all.equal(design$N, manual$N)
+```
+
+`N` is the total randomized sample size, and `lambda = n1/n2`. To assess a fixed
+sample size, leave `power = NULL`:
+
+```{r endpoint-power, eval=has_mmrm}
+power.mmrm(object = fit, ra = retention, N = 200, delta = 2)
+power.mmrm(object = fit, ra = retention, N = 200, power = 0.8)
+```
+
+Retention is the probability of an observed visit under a monotone dropout
+pattern. It must be positive, nonincreasing, and no greater than one. It is
+specified for the future trial and is not inferred from pilot missingness.
+Intermittent missingness requires a different information calculation.
+
+Baseline can enter the pilot model as a covariate, in which case the residual
+covariance is conditional on that adjustment. A baseline included among the
+repeated outcomes is not automatically converted into a change-score or
+baseline-adjusted endpoint analysis. The calculation uses the residual
+covariance for future unit-weight observations; it does not reproduce all
+features of the pilot fixed-effects design or precision weighting.
+
+## Different covariance in the two arms
+
+Use `objectb` for a separate arm-b fit, or a grouped covariance structure and
+explicit group labels:
+
+```{r grouped, eval=has_mmrm}
+fit_grouped <- mmrm::mmrm(
+  FEV1 ~ RACE + SEX + ARMCD * AVISIT + us(AVISIT | ARMCD / USUBJID),
+  data = mmrm::fev_data
+)
+power.mmrm(object = fit_grouped, group = "PBO", groupb = "TRT",
+           ra = retention, rb = c(1, 0.95, 0.85, 0.75),
+           lambda = 2, delta = 2, power = 0.8)
+```
+
+Each arm's endpoint variance scales its own information contribution. SDs are
+not averaged. Both models must cover the same visits in the same order.
+Unstructured, compound-symmetric, and AR(1) visit-factor covariance models can
+supply inputs; spatial covariance models are not supported.
+
+## Differences in slopes
+
+A slope estimand requires a continuous-time mean model. The covariance may
+still use visit factors:
+
+```{r slopes, eval=has_mmrm}
+pilot <- mmrm::fev_data
+pilot$time <- as.numeric(pilot$AVISIT)
+fit_slope <- mmrm::mmrm(
+  FEV1 ~ RACE + SEX + time + us(AVISIT | USUBJID), data = pilot
+)
+lmmpower(fit_slope, parameter = "time", t = 1:4,
+         pct.change = 0.3, power = 0.8)
+lmmpower(fit_slope, parameter = "time", t = 1:4,
+         pct.change = 0.3, n = 100, method = "liuliang")
+```
+
+`pct.change = 0.3` specifies 30 percent of the selected pilot slope. Supply all
+visit times in covariance order, in the same units as that slope. These
+calculations assume complete follow-up, equal covariance in both arms, and a
+linear mean trajectory for the proposed trial. Use the endpoint calculation
+above when planning a categorical-visit analysis with dropout. The Edland and
+Hu methods need random-effect components and are unavailable for `mmrm` fits.
+
+A categorical-visit fit can supply covariance for an explicitly chosen future
+slope alternative, but a single visit contrast must not be interpreted as a
+slope:
+
+```{r explicit-slope, eval=has_mmrm}
+lmmpower(fit, delta = 1, t = 1:4, power = 0.8)
+```
+
+## Effect uncertainty
+
+The original fixed-`n` error arose because sample-size bounds were computed
+even when power was the unknown quantity. The result now includes the range
+for the quantity being solved:
+
+```{r uncertainty}
+lmmpower(n = 100, delta = 0.5, delta.CI = c(0.25, 0.75),
+         t = 0:3, R = diag(4))$power.CI
+lmmpower(delta = 0.5, delta.CI = c(-0.25, 0.75),
+         t = 0:3, R = diag(4), power = 0.8)$n.CI
+```
+
+Intervals are ordered, and a zero inside an effect interval is included even
+if neither endpoint is zero. An interval containing zero has an infinite upper
+sample-size bound. `n.CI` contains two limits for group 1; it does not concatenate
+limits for both arms. With `pct.change`, uncertainty in the pilot slope is
+scaled by that fraction. Explicit `delta.CI` takes precedence. A detectable
+effect solved from a fixed design does not inherit a `delta.CI` from the pilot
+slope alone.
+
+These are transformations of pilot effect limits, conditional on covariance
+and design assumptions, rather than joint confidence intervals accounting for
+variance-component estimation. The method retains the package's dominant-tail
+normal approximation: two-sided zero-effect power is `sig.level/2`, and
+one-sided calculations use effect magnitudes. Choose the beneficial direction
+explicitly. Neither the pilot's Kenward-Roger/Satterthwaite adjustments nor
+finite-sample degrees of freedom are propagated into these calculations.
+
+## Related vignettes
+
+`vignette("effective-sd")` describes a simpler approximation that scales the
+standard error of a pilot contrast, such as the final-visit difference from an
+`mmrm` fit, by \(1/N\). `vignette("power-curves")` compares `power.mmrm()`
+with the package's other methods, including native versus naive attrition
+adjustments.

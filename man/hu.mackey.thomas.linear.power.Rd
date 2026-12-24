@@ -47,10 +47,10 @@ proportion whose last visit was at visit \code{i} (\code{p} sums to 1)}
 
 \item{alternative}{one- or two-sided test}
 
-\item{tol}{numerical tolerance used in root finding}
+\item{tol}{retained for compatibility; analytic inversions are used.}
 }
 \value{
-One of the number of subject required per arm, the \code{power}, or
+One of the number of subjects required per arm, the \code{power}, or
 detectable effect size given \code{sig.level} and the other parameter estimates.
 }
 \description{
@@ -60,7 +60,7 @@ The RCRM assumes that the experimental and control arms have the same
 population baseline value.
 }
 \details{
-See Hu. Mackey, and Thomas (2021) for parameter details.
+See Hu, Mackey, and Thomas (2021) for parameter details.
 
 See Equations (7) and (8) in Hu, Mackey, and Thomas (2021)
 }
@@ -101,7 +101,8 @@ for random coefficient regression models in randomized experiments with
 monotone missing data. \emph{Biometrical Journal}, 63(4), 806-824.
 }
 \seealso{
-\code{\link{lmmpower}}, \code{\link{diggle.linear.power}}, \code{\link{liu.liang.linear.power}}, \code{\link{edland.linear.power}}
+\code{\link{lmmpower}}, \code{\link{diggle.linear.power}}, \code{\link{liu.liang.linear.power}}, \code{\link{edland.linear.power}},
+\code{\link{retention.to.pattern}} to convert visit retention to \code{p}
 }
 \author{
 Monarch Shah

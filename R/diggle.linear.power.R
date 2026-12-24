@@ -13,8 +13,8 @@
 #' @param sig.level Type I error
 #' @param power power
 #' @param alternative one- or two-sided test
-#' @param tol	numerical tolerance used in root finding.
-#' @return The number of subject required per arm to attain the specified
+#' @param tol retained for compatibility; analytic inversions are used.
+#' @return The number of subjects required per arm to attain the specified
 #' \code{power} given \code{sig.level} and the other parameter estimates.
 #' @author Michael C. Donohue, Steven D. Edland
 #' @seealso \code{\link{lmmpower}}, \code{\link{diggle.linear.power}}
@@ -53,7 +53,7 @@
 #' sig2.s <- 24
 #' # residual var
 #' sig2.e <- 10
-#' # covariance of slope and intercep
+#' # covariance of slope and intercept
 #' cov.s.i <- 0.8*sqrt(sig2.i)*sqrt(sig2.s)
 #' 
 #' cov.t <- function(t1, t2, sig2.i, sig2.s, cov.s.i){
@@ -65,7 +65,7 @@
 #' R <- outer(t, t, function(x,y){cov.t(x,y, sig2.i, sig2.s, cov.s.i)})
 #' R <- R + diag(sig2.e, n, n)
 #' 
-#' diggle.linear.power(d=1.5, t=t, R=R, sig.level=0.05, power=0.80)
+#' diggle.linear.power(delta=1.5, t=t, R=R, sig.level=0.05, power=0.80)
 #' 
 #' @importFrom stats coef qnorm pnorm uniroot
 #' 
@@ -77,7 +77,7 @@ function(n=NULL, delta=NULL, t=NULL, sigma2=1, R=NULL,
          tol = .Machine$double.eps^2)
 {
   if (sum(sapply(list(n, delta, sigma2, power, sig.level), is.null)) != 1) 
-      stop("exactly one of 'delta', 'sigma2', 'power', and 'sig.level' must be NULL")
+      stop("exactly one of 'n', 'delta', 'sigma2', 'power', and 'sig.level' must be NULL")
   if (!is.null(sig.level) && !is.numeric(sig.level) || any(0 > 
       sig.level | sig.level > 1)) 
       stop("'sig.level' must be numeric in [0, 1]")
@@ -85,29 +85,21 @@ function(n=NULL, delta=NULL, t=NULL, sigma2=1, R=NULL,
 
   if(is.null(dim(R))) R = matrix(R, length(t), length(t)) + diag(1-R,length(t))
   
-  n.body <- quote({
-    V = sigma2*R
-    xi = solve(rbind(1,t)%*%solve(V)%*%cbind(1,t))[2,2]
-    2*(qnorm(ifelse(alternative=="two.sided", sig.level/2, sig.level)) +
-       qnorm(1-power))^2*xi/delta^2
-  })
-  
-  if(is.null(n))
-    n <- eval(n.body)
-  else if (is.null(sig.level)) 
-    sig.level <- uniroot(function(sig.level) eval(n.body) - n, 
-      c(1e-10, 1-1e-10), tol=tol, extendInt = "yes")$root
-  else if (is.null(power)) 
-    power <- uniroot(function(power) eval(n.body) - n, 
-      c(1e-3, 1-1e-10), tol=tol, extendInt = "yes")$root
-  else if (is.null(delta)) 
-    delta <- uniroot(function(delta) eval(n.body) - n, 
-      sqrt(sigma2) * c(1e-7, 1e+7), tol=tol, extendInt = "downX")$root
-  else if (is.null(sigma2)) 
-    sigma2 <- uniroot(function(sigma2) eval(n.body) - n, 
-      delta * c(1e-7, 1e+7), tol=tol, extendInt = "yes")$root
-  else # Shouldn't happen
-    stop("internal error", domain = NA)
+  xi <- solve(rbind(1, t) %*% solve(R) %*% cbind(1, t))[2, 2]
+  if (is.null(sigma2)) {
+    z <- qnorm(sig.level / ifelse(alternative == "two.sided", 2, 1), lower.tail = FALSE) +
+      qnorm(power)
+    if (z <= 0) stop("target power must exceed the zero-effect power")
+    sigma2 <- n * delta^2 / (2 * xi * z^2)
+  } else {
+    calculated <- .longpower_normal(n, delta, power, sig.level,
+                                   2 * sigma2 * xi, alternative)
+    n <- calculated$n
+    # Preserve the supplied sign; the calculation uses the effect magnitude.
+    if (is.null(delta)) delta <- calculated$delta
+    power <- calculated$power
+    sig.level <- calculated$sig.level
+  }
 
   METHOD <- "Longitudinal linear model slope power calculation (Diggle et al 2002, page 29)"
   structure(list(N=2*n, n = c(n,n), delta = delta, sigma2 = sigma2, R = R, sig.level = sig.level, 

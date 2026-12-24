@@ -17,7 +17,11 @@ power.mmrm(
   sig.level = 0.05,
   power = NULL,
   alternative = c("two.sided", "one.sided"),
-  tol = .Machine$double.eps^2
+  tol = .Machine$double.eps^2,
+  object = NULL,
+  objectb = NULL,
+  group = NULL,
+  groupb = group
 )
 }
 \arguments{
@@ -25,19 +29,20 @@ power.mmrm(
 
 \item{Ra}{correlation matrix for group a}
 
-\item{ra}{retention in group a}
+\item{ra}{retention probabilities in group a, in visit order. Must be
+positive, nonincreasing, and at most 1.}
 
 \item{sigmaa}{standard deviation of observation of interest in group a}
 
-\item{Rb}{correlation matrix for group a}
+\item{Rb}{correlation matrix for group b}
 
 \item{rb}{retention in group b}
 
 \item{sigmab}{standard deviation of observation of interest in group b. If
-NULL, \code{sigmab} is assumed same as \code{sigmaa}. If not NULL,
-\code{sigmaa} and \code{sigmab} are averaged.}
+NULL, \code{sigmab} is assumed equal to \code{sigmaa}. Each group's
+endpoint variance is used separately.}
 
-\item{lambda}{allocation ratio}
+\item{lambda}{allocation ratio (sample size group a divided by group b)}
 
 \item{delta}{effect size}
 
@@ -47,11 +52,20 @@ NULL, \code{sigmab} is assumed same as \code{sigmaa}. If not NULL,
 
 \item{alternative}{one- or two-sided test}
 
-\item{tol}{numerical tolerance used in root finding.}
+\item{tol}{numerical tolerance for root finding (used only when solving
+for \code{rho} in \code{power.mmrm.ar1}).}
+
+\item{object}{optional fitted model from \code{mmrm::mmrm()} for arm a.}
+
+\item{objectb}{optional separate fitted MMRM for arm b; defaults to \code{object}.}
+
+\item{group}{covariance-group label for arm a in a grouped MMRM fit.}
+
+\item{groupb}{covariance-group label for arm b; defaults to \code{group}.}
 }
 \value{
-The number of subject required per arm to attain the specified
-\code{power} given \code{sig.level} and the other parameter estimates.
+An object of class \code{power.htest}, including total sample size
+\code{N}, arm sizes \code{n1} and \code{n2}, and the calculated parameter.
 }
 \description{
 This function performs the sample size calculation for a mixed model of
@@ -61,6 +75,34 @@ Formula (3) on page 4.
 }
 \details{
 See Lu, Luo, & Chen (2008).
+
+The estimand is the difference between groups at the last modeled visit in
+a model with separate visit means. Retention assumes monotone dropout, not
+intermittent missingness; the target visit must have positive retention.
+\code{lambda = n1/n2}. Each arm's endpoint variance scales its own information
+term, including when \code{sigmaa} and \code{sigmab} differ.
+
+Alternatively, provide \code{object}, a model fitted with \code{mmrm::mmrm()}.
+The residual covariance supplies the correlation matrix and last-visit SD.
+No fixed-effect coefficient or treatment effect is inferred. Supply the target
+\code{delta} and prospective retention explicitly. Retention vectors follow
+the fitted covariance's row order; the last row is the target endpoint.
+The schedule cannot be extended beyond the fitted visits. Baseline may be a
+covariate in the pilot fit, but a baseline included as a repeated outcome is
+not automatically converted into a baseline-adjusted or change-score estimand.
+The calculation uses the fitted residual covariance for future unit-weight
+observations, without replicating the pilot fixed-effects design, observation
+weights, or Satterthwaite/Kenward-Roger degrees-of-freedom adjustments.
+Spatial covariance structures are not supported.
+
+A common covariance fit is used for both arms by default. Use \code{objectb}
+for a separate arm-b fit, or \code{group} and \code{groupb} to select covariance
+labels from a grouped fit. Both extracted matrices must have the same visits
+in the same order. Do not combine models with explicit correlation/SD inputs.
+
+The two-sided calculation retains the dominant-tail normal approximation;
+at zero effect the calculated power is \code{sig.level / 2}. One-sided
+calculations use effect magnitudes, so choose the beneficial direction explicitly.
 }
 \examples{
 
@@ -92,7 +134,7 @@ power.mmrm(Ra = Ra, ra = ra, sigmaa = sigmaa, delta = 0.5, power = 0.80, lambda 
 power.mmrm(N = 174, Ra = Ra, ra = ra, sigmaa = sigmaa, delta = 0.5, lambda = 2)
 power.mmrm(N = 174, Ra = Ra, ra = ra, sigmaa = sigmaa, power = 0.80, lambda = 2)
 
-# Extracting paramaters from gls objects with general correlation
+# Extracting parameters from gls objects with general correlation
 
 # Create time index:
 Orthodont$t.index <- as.numeric(factor(Orthodont$age, levels = c(8, 10, 12, 14)))
@@ -110,7 +152,7 @@ sigmaa <- fmOrth.corSym$sigma *
 ra <- seq(1,0.80,length=nrow(C))
 power.mmrm(N=100, Ra = C, ra = ra, sigmaa = sigmaa, power = 0.80)
 
-# Extracting paramaters from gls objects with compound symmetric correlation
+# Extracting parameters from gls objects with compound symmetric correlation
 
 fmOrth.corCompSymm <- gls( distance ~ Sex * I(age - 11), 
   Orthodont,
@@ -124,7 +166,7 @@ sigmaa <- fmOrth.corCompSymm$sigma *
 ra <- seq(1,0.80,length=nrow(C))
 power.mmrm(N=100, Ra = C, ra = ra, sigmaa = sigmaa, power = 0.80)
 
-# Extracting paramaters from gls objects with AR1 correlation
+# Extracting parameters from gls objects with AR1 correlation
 
 fmOrth.corAR1 <- gls( distance ~ Sex * I(age - 11), 
   Orthodont,
@@ -139,6 +181,14 @@ ra <- seq(1,0.80,length=nrow(C))
 power.mmrm(N=100, Ra = C, ra = ra, sigmaa = sigmaa, power = 0.80)
 power.mmrm.ar1(N=100, rho = C[1,2], ra = ra, sigmaa = sigmaa, power = 0.80)
 
+if (requireNamespace("mmrm", quietly = TRUE)) {
+  fit <- mmrm::mmrm(
+    FEV1 ~ RACE + SEX + ARMCD * AVISIT + us(AVISIT | USUBJID),
+    data = mmrm::fev_data)
+  power.mmrm(object = fit, ra = c(1, 0.9, 0.8, 0.7),
+    delta = 2, power = 0.8)
+}
+
 }
 \references{
 Lu, K., Luo, X., Chen, P.-Y. (2008) Sample size estimation for
@@ -147,7 +197,8 @@ repeated measures analysis in randomized clinical trials with missing data.
 }
 \seealso{
 \code{\link{power.mmrm.ar1}}, \code{\link{lmmpower}},
-\code{\link{diggle.linear.power}}
+\code{\link{diggle.linear.power}}, \code{\link{effective.sd}} for an
+approximation from a pilot standard error
 }
 \author{
 Michael C. Donohue

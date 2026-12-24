@@ -35,10 +35,10 @@ correlation matrix will be assumed.}
 
 \item{alternative}{one- or two-sided test}
 
-\item{tol}{numerical tolerance used in root finding.}
+\item{tol}{retained for compatibility; analytic inversions are used.}
 }
 \value{
-The number of subject required per arm to attain the specified
+The number of subjects required per arm to attain the specified
 \code{power} given \code{sig.level} and the other parameter estimates.
 }
 \description{
@@ -76,7 +76,7 @@ sig2.i <- 55
 sig2.s <- 24
 # residual var
 sig2.e <- 10
-# covariance of slope and intercep
+# covariance of slope and intercept
 cov.s.i <- 0.8*sqrt(sig2.i)*sqrt(sig2.s)
 
 cov.t <- function(t1, t2, sig2.i, sig2.s, cov.s.i){
@@ -88,7 +88,7 @@ n <- length(t)
 R <- outer(t, t, function(x,y){cov.t(x,y, sig2.i, sig2.s, cov.s.i)})
 R <- R + diag(sig2.e, n, n)
 
-diggle.linear.power(d=1.5, t=t, R=R, sig.level=0.05, power=0.80)
+diggle.linear.power(delta=1.5, t=t, R=R, sig.level=0.05, power=0.80)
 
 }
 \references{
