@@ -40,18 +40,18 @@ lmer, lme, or gee "placebo" pilot estimates.}
 )
 }
 \arguments{
-\item{object}{an object returned by lme4}
+\item{object}{a fitted model from \code{lme4::lmer()}, \code{nlme::lme()},
+\code{gee::gee()}, or \code{mmrm::mmrm()}, fitted to suitable pilot data.
+Random-effects fits must have one grouping factor and a random intercept,
+optionally with a random slope for the selected time parameter.}
 
-\item{n}{sample size per group
-of a mixed-effects model object to placebo data assumed to have either a
-random intercept, or a random intercept and random effect for time (slope);
-and fixed effect representing the rate of change in a placebo group.}
+\item{n}{sample size in group 1 (per group under equal allocation).}
 
 \item{parameter}{the name or position
 of the rate of change parameter of interest, e.g. (\code{"time"},
 \code{"t"}, or \code{2} if it is the second specified fixed effect).}
 
-\item{pct.change}{the percent change
+\item{pct.change}{the fractional change (e.g. 0.30 for 30 percent)
 in the pilot estimate of the parameter of interest (\code{beta}, the
 placebo/null effect)}
 
@@ -91,8 +91,8 @@ covariance of random slope and intercept}
 \item{cor.s.i}{pilot estimate of
 correlation of random slope and intercept}
 
-\item{R}{pilot estimate of a marginal
-model working correlation matrix}
+\item{R}{marginal variance-covariance matrix (not a correlation matrix
+unless the marginal variances are 1).}
 
 \item{p}{proportion vector for both groups; if i indexes visits, p[i] = the 
 proportion whose last visit was at visit i (p sums to 1)}
@@ -102,13 +102,15 @@ to \code{"diggle"} for Diggle et al (2002). Alternatively \code{"liuliang"}
 can be selected for Liu & Liang (1997), \code{"edland"} for Ard & Edland (2011), 
 or \code{"hu"} for Hu, Mackey & Thomas (2021).}
 
-\item{tol}{numerical tolerance used in root finding.}
+\item{tol}{retained for compatibility with methods using root finding.}
 
 \item{...}{other arguments}
 }
 \value{
-An object of class \code{power.htest} giving the calculated sample
-size, N, per group and other parameters.
+An object of class \code{power.longtest} with total sample size
+\code{N}, a two-element vector \code{n} of arm sizes, and the calculated
+parameter. \code{n.CI} gives lower and upper bounds for group 1;
+\code{power.CI} and \code{sig.level.CI} each contain two bounds.
 }
 \description{
 These functions compute sample size for linear mixed models based on the
@@ -117,13 +119,46 @@ expressed in terms of marginal model or Generalized Estimating Equations
 (GEE) parameters.  These functions translate pilot mixed effect model
 parameters (e.g. random intercept and/or slope, fixed effects, etc.)  into
 marginal model parameters so that either formula can be applied to
-equivalent affect. Pilot estimates are assumed to be from an appropriate
+equivalent effect. Pilot estimates are assumed to be from an appropriate
 "placebo" group and the parameter of interest is assumed to be the rate of
 change over time of the outcome.
 }
 \details{
 Any parameters not explicitly stated are extracted from the fitted
 \code{object}.
+
+With \code{pct.change}, pilot slope limits are multiplied by that fraction
+and ordered to give \code{delta.CI}. Explicit \code{delta.CI} takes precedence.
+These are transformed pilot-effect uncertainty ranges conditional on the fitted
+covariance and design, not joint confidence intervals accounting for all
+estimated variance components. When solving for a detectable \code{delta},
+pilot slope uncertainty does not determine that design parameter, so no interval
+is inferred from \code{beta.CI} alone. If an effect range contains zero, the
+upper sample-size bound is infinite and the lower power bound is the
+zero-effect power of the approximation. An unattainable significance-level
+bound is returned as \code{NA} with a warning.
+
+The normal approximations use the dominant rejection tail for two-sided tests;
+at zero effect they return \code{sig.level / 2}, rather than the exact
+size of a two-sided test. One-sided calculations use effect magnitudes,
+so the beneficial direction must be chosen by the user.
+
+For \code{mmrm} objects, the residual covariance is extracted using the
+\code{mmrm::component()} interface. Supply \code{t} for every fitted visit in
+the order of the covariance matrix; times must use the same units as the
+selected slope. Only \code{diggle} and \code{liuliang} methods are supported,
+with complete follow-up. A proportional effect requires a numeric continuous
+time coefficient (e.g. \code{parameter = "time"}), not a visit-factor contrast,
+interaction, or baseline covariate. A warning is given when the per-visit
+means of that model-frame column, in the pilot data, are not consistent with
+\code{t} up to a common shift (for example, different time units or visit
+order). Default pilot limits use the fit's coefficient covariance
+(\code{mmrm::component(object, "beta_vcov")}, which reflects the fit's
+\code{vcov} adjustment) with a normal quantile.
+Categorical-visit pilots can supply covariance for an explicitly specified
+slope difference \code{delta}. For a last-visit endpoint with dropout use
+\code{\link{power.mmrm}} instead. Spatial covariance structures are not
+supported. With grouped covariance, select a covariance label using \code{group}.
 }
 \examples{
 
@@ -177,7 +212,7 @@ monotone missing data. \emph{Biometrical Journal}, 63(4), 806-824.
 \seealso{
 \code{\link{liu.liang.linear.power}},
 \code{\link{diggle.linear.power}}, \code{\link{edland.linear.power}},
-\code{\link{hu.mackey.thomas.linear.power}}
+\code{\link{hu.mackey.thomas.linear.power}}, \code{\link{effective.sd}}
 }
 \author{
 Michael C. Donohue
