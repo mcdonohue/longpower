@@ -20,7 +20,7 @@ population baseline value."><!-- mathjax --><script src="https://cdnjs.cloudflar
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">longpower</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.28</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.1.0</span>
       </span>
     </div>
 
@@ -30,6 +30,25 @@ population baseline value."><!-- mathjax --><script src="https://cdnjs.cloudflar
 </li>
 <li>
   <a href="../reference/index.html">Reference</a>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Articles
+
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu"><li>
+      <a href="../articles/effective-sd.html">Effective-SD approximations from a pilot standard error</a>
+    </li>
+    <li>
+      <a href="../articles/mmrm.html">Using fitted mmrm models and effect uncertainty ranges</a>
+    </li>
+    <li>
+      <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
+    </li>
+  </ul></li>
+<li>
+  <a href="../news/index.html">Changelog</a>
 </li>
       </ul><ul class="nav navbar-nav navbar-right"><li>
   <a href="https://github.com/mcdonohue/longpower/" class="external-link">
@@ -131,17 +150,17 @@ proportion whose last visit was at visit <code>i</code> (<code>p</code> sums to 
 
 
 <dt id="arg-tol">tol<a class="anchor" aria-label="anchor" href="#arg-tol"></a></dt>
-<dd><p>numerical tolerance used in root finding</p></dd>
+<dd><p>retained for compatibility; analytic inversions are used.</p></dd>
 
 </dl></div>
     <div id="value">
     <h2>Value</h2>
-    <p>One of the number of subject required per arm, the <code>power</code>, or
+    <p>One of the number of subjects required per arm, the <code>power</code>, or
 detectable effect size given <code>sig.level</code> and the other parameter estimates.</p>
     </div>
     <div id="details">
     <h2>Details</h2>
-    <p>See Hu. Mackey, and Thomas (2021) for parameter details.</p>
+    <p>See Hu, Mackey, and Thomas (2021) for parameter details.</p>
 <p>See Equations (7) and (8) in Hu, Mackey, and Thomas (2021)</p>
     </div>
     <div id="references">
@@ -152,7 +171,8 @@ monotone missing data. <em>Biometrical Journal</em>, 63(4), 806-824.</p>
     </div>
     <div id="see-also">
     <h2>See also</h2>
-    <div class="dont-index"><p><code><a href="lmmpower.html">lmmpower</a></code>, <code><a href="diggle.linear.power.html">diggle.linear.power</a></code>, <code><a href="liu.liang.linear.power.html">liu.liang.linear.power</a></code>, <code><a href="edland.linear.power.html">edland.linear.power</a></code></p></div>
+    <div class="dont-index"><p><code><a href="lmmpower.html">lmmpower</a></code>, <code><a href="diggle.linear.power.html">diggle.linear.power</a></code>, <code><a href="liu.liang.linear.power.html">liu.liang.linear.power</a></code>, <code><a href="edland.linear.power.html">edland.linear.power</a></code>,
+<code><a href="retention.to.pattern.html">retention.to.pattern</a></code> to convert visit retention to <code>p</code></p></div>
     </div>
     <div id="author">
     <h2>Author</h2>

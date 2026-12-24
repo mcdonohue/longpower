@@ -22,7 +22,7 @@ study."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/math
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">longpower</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.28</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.1.0</span>
       </span>
     </div>
 
@@ -32,6 +32,25 @@ study."><!-- mathjax --><script src="https://cdnjs.cloudflare.com/ajax/libs/math
 </li>
 <li>
   <a href="../reference/index.html">Reference</a>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Articles
+
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu"><li>
+      <a href="../articles/effective-sd.html">Effective-SD approximations from a pilot standard error</a>
+    </li>
+    <li>
+      <a href="../articles/mmrm.html">Using fitted mmrm models and effect uncertainty ranges</a>
+    </li>
+    <li>
+      <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
+    </li>
+  </ul></li>
+<li>
+  <a href="../news/index.html">Changelog</a>
 </li>
       </ul><ul class="nav navbar-nav navbar-right"><li>
   <a href="https://github.com/mcdonohue/longpower/" class="external-link">
@@ -69,9 +88,9 @@ study.</p>
 <span>  power <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  t <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  lambda <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  sig2.int <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  sig2.int <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sig2.s <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  sig.b0b1 <span class="op">=</span> <span class="fl">0</span>,</span>
+<span>  sig.b0b1 <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sig2.e <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sig2.int_2 <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sig2.s_2 <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -94,7 +113,7 @@ study.</p>
 
 
 <dt id="arg-delta">delta<a class="anchor" aria-label="anchor" href="#arg-delta"></a></dt>
-<dd><p>group difference in fixed effect slopes</p></dd>
+<dd><p>group difference in mean change at the last visit (in outcome units)</p></dd>
 
 
 <dt id="arg-power">power<a class="anchor" aria-label="anchor" href="#arg-power"></a></dt>
@@ -110,7 +129,9 @@ study.</p>
 
 
 <dt id="arg-sig-int">sig2.int<a class="anchor" aria-label="anchor" href="#arg-sig-int"></a></dt>
-<dd><p>variance of random intercepts, group 1</p></dd>
+<dd><p>variance of random intercepts, group 1. Required when
+<code>p</code> or <code>p_2</code> specifies dropout; with complete follow-up it does not affect
+the result and is taken as 0 if omitted.</p></dd>
 
 
 <dt id="arg-sig-s">sig2.s<a class="anchor" aria-label="anchor" href="#arg-sig-s"></a></dt>
@@ -118,7 +139,9 @@ study.</p>
 
 
 <dt id="arg-sig-b-b-">sig.b0b1<a class="anchor" aria-label="anchor" href="#arg-sig-b-b-"></a></dt>
-<dd><p>covariance of random slopes and intercepts,group 1</p></dd>
+<dd><p>covariance of random slopes and intercepts, group 1. Required
+when <code>p</code> or <code>p_2</code> specifies dropout; taken as 0 if omitted with complete
+follow-up.</p></dd>
 
 
 <dt id="arg-sig-e">sig2.e<a class="anchor" aria-label="anchor" href="#arg-sig-e"></a></dt>
@@ -163,7 +186,7 @@ study.</p>
 </dl></div>
     <div id="value">
     <h2>Value</h2>
-    <p>One of the number of subject required per arm, the <code>power</code>, or detectable effect size
+    <p>One of the number of subjects required per arm, the <code>power</code>, or detectable effect size
 given <code>sig.level</code> and the other parameter estimates.</p>
     </div>
     <div id="details">
@@ -187,7 +210,8 @@ which may also vary across groups. Details can be found in the description of
     </div>
     <div id="see-also">
     <h2>See also</h2>
-    <div class="dont-index"><p><code><a href="lmmpower.html">lmmpower</a></code>, <code><a href="diggle.linear.power.html">diggle.linear.power</a></code>, <code><a href="liu.liang.linear.power.html">liu.liang.linear.power</a></code>, <code><a href="edland.linear.power.html">edland.linear.power</a></code>, <code><a href="hu.mackey.thomas.linear.power.html">hu.mackey.thomas.linear.power</a></code></p></div>
+    <div class="dont-index"><p><code><a href="lmmpower.html">lmmpower</a></code>, <code><a href="diggle.linear.power.html">diggle.linear.power</a></code>, <code><a href="liu.liang.linear.power.html">liu.liang.linear.power</a></code>, <code><a href="edland.linear.power.html">edland.linear.power</a></code>, <code><a href="hu.mackey.thomas.linear.power.html">hu.mackey.thomas.linear.power</a></code>,
+<code><a href="retention.to.pattern.html">retention.to.pattern</a></code> to convert visit retention to <code>p</code></p></div>
     </div>
     <div id="author">
     <h2>Author</h2>

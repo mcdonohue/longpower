@@ -19,7 +19,7 @@ repeated measures with AR(1) correlation structure. See Lu, Luo, &amp;amp; Chen
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">longpower</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.28</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.1.0</span>
       </span>
     </div>
 
@@ -29,6 +29,25 @@ repeated measures with AR(1) correlation structure. See Lu, Luo, &amp;amp; Chen
 </li>
 <li>
   <a href="../reference/index.html">Reference</a>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Articles
+
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu"><li>
+      <a href="../articles/effective-sd.html">Effective-SD approximations from a pilot standard error</a>
+    </li>
+    <li>
+      <a href="../articles/mmrm.html">Using fitted mmrm models and effect uncertainty ranges</a>
+    </li>
+    <li>
+      <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
+    </li>
+  </ul></li>
+<li>
+  <a href="../news/index.html">Changelog</a>
 </li>
       </ul><ul class="nav navbar-nav navbar-right"><li>
   <a href="https://github.com/mcdonohue/longpower/" class="external-link">
@@ -65,7 +84,7 @@ repeated measures with AR(1) correlation structure. See Lu, Luo, &amp; Chen
 <span>  rb <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sigmab <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  lambda <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  times <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">ra</span><span class="op">)</span>,</span>
+<span>  times <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">ra</span><span class="op">)</span>,</span>
 <span>  delta <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sig.level <span class="op">=</span> <span class="fl">0.05</span>,</span>
 <span>  power <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -83,11 +102,14 @@ repeated measures with AR(1) correlation structure. See Lu, Luo, &amp; Chen
 
 
 <dt id="arg-rho">rho<a class="anchor" aria-label="anchor" href="#arg-rho"></a></dt>
-<dd><p>AR(1) correlation parameter</p></dd>
+<dd><p>AR(1) correlation parameter strictly between -1 and 1. When
+missing, root finding is restricted to the nonnegative branch; a solution
+must be bracketed in that interval.</p></dd>
 
 
 <dt id="arg-ra">ra<a class="anchor" aria-label="anchor" href="#arg-ra"></a></dt>
-<dd><p>retention in group a</p></dd>
+<dd><p>retention probabilities in group a, in visit order. Must be
+positive, nonincreasing, and at most 1.</p></dd>
 
 
 <dt id="arg-sigmaa">sigmaa<a class="anchor" aria-label="anchor" href="#arg-sigmaa"></a></dt>
@@ -95,21 +117,22 @@ repeated measures with AR(1) correlation structure. See Lu, Luo, &amp; Chen
 
 
 <dt id="arg-rb">rb<a class="anchor" aria-label="anchor" href="#arg-rb"></a></dt>
-<dd><p>retention in group a (assumed same as <code>ra</code> if left blank)</p></dd>
+<dd><p>retention in group b (assumed same as <code>ra</code> if left blank)</p></dd>
 
 
 <dt id="arg-sigmab">sigmab<a class="anchor" aria-label="anchor" href="#arg-sigmab"></a></dt>
 <dd><p>standard deviation of observation of interest in group b. If
-NULL, <code>sigmab</code> is assumed same as <code>sigmaa</code>. If not NULL,
-<code>sigmaa</code> and <code>sigmab</code> are averaged.</p></dd>
+NULL, <code>sigmab</code> is assumed equal to <code>sigmaa</code>. Each group's
+endpoint variance is used separately.</p></dd>
 
 
 <dt id="arg-lambda">lambda<a class="anchor" aria-label="anchor" href="#arg-lambda"></a></dt>
-<dd><p>allocation ratio</p></dd>
+<dd><p>allocation ratio (sample size group a divided by group b)</p></dd>
 
 
 <dt id="arg-times">times<a class="anchor" aria-label="anchor" href="#arg-times"></a></dt>
-<dd><p>observation times</p></dd>
+<dd><p>strictly increasing observation times, in units of the AR(1)
+lag. Negative <code>rho</code> requires integer time differences.</p></dd>
 
 
 <dt id="arg-delta">delta<a class="anchor" aria-label="anchor" href="#arg-delta"></a></dt>
@@ -129,13 +152,14 @@ NULL, <code>sigmab</code> is assumed same as <code>sigmaa</code>. If not NULL,
 
 
 <dt id="arg-tol">tol<a class="anchor" aria-label="anchor" href="#arg-tol"></a></dt>
-<dd><p>numerical tolerance used in root finding.</p></dd>
+<dd><p>numerical tolerance for root finding (used only when solving
+for <code>rho</code> in <code>power.mmrm.ar1</code>).</p></dd>
 
 </dl></div>
     <div id="value">
     <h2>Value</h2>
-    <p>The number of subject required per arm to attain the specified
-<code>power</code> given <code>sig.level</code> and the other parameter estimates.</p>
+    <p>An object of class <code>power.htest</code>, including total sample size
+<code>N</code>, arm sizes <code>n1</code> and <code>n2</code>, and the calculated parameter.</p>
     </div>
     <div id="details">
     <h2>Details</h2>
@@ -166,7 +190,8 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-in"><span><span class="kw">for</span><span class="op">(</span><span class="va">aJ</span> <span class="kw">in</span> <span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">)</span><span class="op">/</span><span class="fl">10</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="kw">for</span><span class="op">(</span><span class="va">p1J</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">3</span>, <span class="fl">5</span>, <span class="fl">7</span>, <span class="fl">9</span><span class="op">)</span><span class="op">/</span><span class="fl">10</span><span class="op">)</span><span class="op">)</span><span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="va">rJ</span> <span class="op">&lt;-</span> <span class="fl">1</span><span class="op">-</span><span class="va">aJ</span></span></span>
-<span class="r-in"><span>  <span class="va">r</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="fl">1</span>, <span class="va">rJ</span>, length <span class="op">=</span> <span class="va">J</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="co"># constant attrition per interval: retention at visit j is rJ^((j-1)/(J-1))</span></span></span>
+<span class="r-in"><span>  <span class="va">r</span> <span class="op">&lt;-</span> <span class="va">rJ</span><span class="op">^</span><span class="op">(</span><span class="op">(</span><span class="fl">0</span><span class="op">:</span><span class="op">(</span><span class="va">J</span><span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">/</span><span class="op">(</span><span class="va">J</span><span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="co"># p1J = p^(J-1)</span></span></span>
 <span class="r-in"><span>  <span class="va">tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">tab</span>, <span class="fu">power.mmrm.ar1</span><span class="op">(</span>rho <span class="op">=</span> <span class="va">p1J</span><span class="op">^</span><span class="op">(</span><span class="fl">1</span><span class="op">/</span><span class="op">(</span><span class="va">J</span><span class="op">-</span><span class="fl">1</span><span class="op">)</span><span class="op">)</span>, ra <span class="op">=</span> <span class="va">r</span>, sigmaa <span class="op">=</span> <span class="fl">1</span>, </span></span>
 <span class="r-in"><span>    lambda <span class="op">=</span> <span class="fl">1</span>, times <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="va">J</span>,</span></span>
@@ -178,10 +203,10 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 1.250000 1.247500 1.227500 1.187500 1.127500 1.047500</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [3,] 1.428571 1.424286 1.390000 1.321429 1.218571 1.081429</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [4,] 1.666667 1.660000 1.606667 1.500000 1.340000 1.126667</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 1.111111 1.100502 1.082804 1.062830 1.039967 1.014086</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [6,] 1.250000 1.224745 1.183929 1.138862 1.087970 1.030895</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [7,] 1.428571 1.382542 1.310653 1.233183 1.147022 1.051426</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [8,] 1.666667 1.590105 1.474888 1.354053 1.221989 1.077280</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [5,] 1.111111 1.100774 1.083275 1.063327 1.040356 1.014244</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [6,] 1.250000 1.226063 1.186191 1.141239 1.089824 1.031651</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [7,] 1.428571 1.386209 1.316890 1.239703 1.152089 1.053484</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [8,] 1.666667 1.598376 1.488819 1.368531 1.233192 1.081815</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># approximate simulation results from Table 5 from Lu, Luo, &amp; Chen (2008)</span></span></span>
 <span class="r-in"><span><span class="va">ra</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">100</span>, <span class="fl">76</span>, <span class="fl">63</span>, <span class="fl">52</span><span class="op">)</span><span class="op">/</span><span class="fl">100</span></span></span>
@@ -194,16 +219,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 36.92307</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 43.68796</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 80.61103</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.904</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>rho<span class="op">=</span><span class="fl">0.6</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>, </span></span>
 <span class="r-in"><span>               lambda <span class="op">=</span> <span class="fl">1.25</span><span class="op">/</span><span class="fl">1.75</span>, power <span class="op">=</span> <span class="fl">0.910</span>, delta <span class="op">=</span> <span class="fl">0.9</span><span class="op">)</span></span></span>
@@ -212,16 +238,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 35.54856</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 49.76798</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 85.31654</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.91</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>rho<span class="op">=</span><span class="fl">0.6</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>, </span></span>
 <span class="r-in"><span>               lambda <span class="op">=</span> <span class="fl">1</span>, power <span class="op">=</span> <span class="fl">0.903</span>, delta <span class="op">=</span> <span class="fl">0.9</span><span class="op">)</span></span></span>
@@ -230,16 +257,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 39.3224</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 39.3224</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 78.64479</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.903</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>rho<span class="op">=</span><span class="fl">0.6</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>,</span></span>
 <span class="r-in"><span>               lambda <span class="op">=</span> <span class="fl">2</span>, power <span class="op">=</span> <span class="fl">0.904</span>, delta <span class="op">=</span> <span class="fl">0.9</span><span class="op">)</span></span></span>
@@ -248,16 +276,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 55.87099</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 27.93549</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 83.80648</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.904</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>N<span class="op">=</span><span class="fl">81</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>, </span></span>
@@ -267,16 +296,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 37.10123</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 43.89877</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.5853738</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 81</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.763433</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.249771</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.904</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.5853738</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>N<span class="op">=</span><span class="fl">87</span>, rho<span class="op">=</span><span class="fl">0.6</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>,</span></span>
 <span class="r-in"><span>               lambda <span class="op">=</span> <span class="fl">1.25</span><span class="op">/</span><span class="fl">1.75</span>, power <span class="op">=</span> <span class="fl">0.910</span><span class="op">)</span></span></span>
@@ -285,16 +315,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 36.25</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 50.75</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 87</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.8912499</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.91</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>N<span class="op">=</span><span class="fl">80</span>, rho<span class="op">=</span><span class="fl">0.6</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>, </span></span>
 <span class="r-in"><span>               lambda <span class="op">=</span> <span class="fl">1</span>, delta <span class="op">=</span> <span class="fl">0.9</span><span class="op">)</span></span></span>
@@ -303,16 +334,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 40</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 40</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 80</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.9077117</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu">power.mmrm.ar1</span><span class="op">(</span>N<span class="op">=</span><span class="fl">84</span>, rho<span class="op">=</span><span class="fl">0.6</span>, ra<span class="op">=</span><span class="va">ra</span>, sigmaa<span class="op">=</span><span class="fl">1</span>, rb <span class="op">=</span> <span class="va">rb</span>,</span></span>
 <span class="r-in"><span>               lambda <span class="op">=</span> <span class="fl">2</span>, power <span class="op">=</span> <span class="fl">0.904</span>, delta <span class="op">=</span> <span class="fl">0.9</span>, sig.level <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></span>
@@ -321,19 +353,20 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 56</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 28</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 84</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.00, 0.76, 0.63, 0.52</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.00, 0.87, 0.81, 0.78</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.752276</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.246951</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 0.9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.04956129</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.904</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Extracting paramaters from gls objects with AR1 correlation</span></span></span>
+<span class="r-in"><span><span class="co"># Extracting parameters from gls objects with AR1 correlation</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Create time index:</span></span></span>
 <span class="r-in"><span><span class="va">Orthodont</span><span class="op">$</span><span class="va">t.index</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">Orthodont</span><span class="op">$</span><span class="va">age</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">8</span>, <span class="fl">10</span>, <span class="fl">12</span>, <span class="fl">14</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
@@ -366,8 +399,11 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 50</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 50</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 100</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.0000000, 0.9333333, 0.8666667, 0.8000000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.0000000, 0.9333333, 0.8666667, 0.8000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.193581</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.193581</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 1.303892</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.8</span>
@@ -379,16 +415,17 @@ repeated measures analysis in randomized clinical trials with missing data.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n1 = 50</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              n2 = 50</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6332579</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               N = 100</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention1 = 1.0000000, 0.9333333, 0.8666667, 0.8000000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      retention2 = 1.0000000, 0.9333333, 0.8666667, 0.8000000</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi1 = 1.193581</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            phi2 = 1.193581</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           delta = 1.303892</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       sig.level = 0.05</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           power = 0.8</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     alternative = two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>             rho = 0.6332579</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           times = 1, 2, 3, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

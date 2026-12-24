@@ -18,7 +18,7 @@ between two groups. See Diggle, et al (2002) and package vignette for more detai
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">longpower</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.28</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.1.0</span>
       </span>
     </div>
 
@@ -28,6 +28,25 @@ between two groups. See Diggle, et al (2002) and package vignette for more detai
 </li>
 <li>
   <a href="../reference/index.html">Reference</a>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Articles
+
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu"><li>
+      <a href="../articles/effective-sd.html">Effective-SD approximations from a pilot standard error</a>
+    </li>
+    <li>
+      <a href="../articles/mmrm.html">Using fitted mmrm models and effect uncertainty ranges</a>
+    </li>
+    <li>
+      <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
+    </li>
+  </ul></li>
+<li>
+  <a href="../news/index.html">Changelog</a>
 </li>
       </ul><ul class="nav navbar-nav navbar-right"><li>
   <a href="https://github.com/mcdonohue/longpower/" class="external-link">
@@ -107,12 +126,12 @@ correlation matrix will be assumed.</p></dd>
 
 
 <dt id="arg-tol">tol<a class="anchor" aria-label="anchor" href="#arg-tol"></a></dt>
-<dd><p>numerical tolerance used in root finding.</p></dd>
+<dd><p>retained for compatibility; analytic inversions are used.</p></dd>
 
 </dl></div>
     <div id="value">
     <h2>Value</h2>
-    <p>The number of subject required per arm to attain the specified
+    <p>The number of subjects required per arm to attain the specified
 <code>power</code> given <code>sig.level</code> and the other parameter estimates.</p>
     </div>
     <div id="references">
@@ -166,7 +185,7 @@ Science Series.</p>
 <span class="r-in"><span><span class="va">sig2.s</span> <span class="op">&lt;-</span> <span class="fl">24</span></span></span>
 <span class="r-in"><span><span class="co"># residual var</span></span></span>
 <span class="r-in"><span><span class="va">sig2.e</span> <span class="op">&lt;-</span> <span class="fl">10</span></span></span>
-<span class="r-in"><span><span class="co"># covariance of slope and intercep</span></span></span>
+<span class="r-in"><span><span class="co"># covariance of slope and intercept</span></span></span>
 <span class="r-in"><span><span class="va">cov.s.i</span> <span class="op">&lt;-</span> <span class="fl">0.8</span><span class="op">*</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="va">sig2.i</span><span class="op">)</span><span class="op">*</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="va">sig2.s</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">cov.t</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">t1</span>, <span class="va">t2</span>, <span class="va">sig2.i</span>, <span class="va">sig2.s</span>, <span class="va">cov.s.i</span><span class="op">)</span><span class="op">{</span></span></span>
@@ -178,7 +197,7 @@ Science Series.</p>
 <span class="r-in"><span><span class="va">R</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/outer.html" class="external-link">outer</a></span><span class="op">(</span><span class="va">t</span>, <span class="va">t</span>, <span class="kw">function</span><span class="op">(</span><span class="va">x</span>,<span class="va">y</span><span class="op">)</span><span class="op">{</span><span class="fu">cov.t</span><span class="op">(</span><span class="va">x</span>,<span class="va">y</span>, <span class="va">sig2.i</span>, <span class="va">sig2.s</span>, <span class="va">cov.s.i</span><span class="op">)</span><span class="op">}</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">R</span> <span class="op">&lt;-</span> <span class="va">R</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">sig2.e</span>, <span class="va">n</span>, <span class="va">n</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="fu">diggle.linear.power</span><span class="op">(</span>d<span class="op">=</span><span class="fl">1.5</span>, t<span class="op">=</span><span class="va">t</span>, R<span class="op">=</span><span class="va">R</span>, sig.level<span class="op">=</span><span class="fl">0.05</span>, power<span class="op">=</span><span class="fl">0.80</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">diggle.linear.power</span><span class="op">(</span>delta<span class="op">=</span><span class="fl">1.5</span>, t<span class="op">=</span><span class="va">t</span>, R<span class="op">=</span><span class="va">R</span>, sig.level<span class="op">=</span><span class="fl">0.05</span>, power<span class="op">=</span><span class="fl">0.80</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      Longitudinal linear model slope power calculation (Diggle et al 2002, page 29) </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

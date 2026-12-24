@@ -1,20 +1,27 @@
 <urlset xmlns = 'http://www.sitemaps.org/schemas/sitemap/0.9'>
 <url><loc>/404.html</loc></url>
+<url><loc>/articles/effective-sd.html</loc></url>
 <url><loc>/articles/index.html</loc></url>
 <url><loc>/articles/longpower.html</loc></url>
+<url><loc>/articles/mmrm.html</loc></url>
+<url><loc>/articles/power-curves.html</loc></url>
 <url><loc>/authors.html</loc></url>
 <url><loc>/index.html</loc></url>
+<url><loc>/news/index.html</loc></url>
 <url><loc>/reference/cprm.power.html</loc></url>
 <url><loc>/reference/diggle.linear.power.html</loc></url>
 <url><loc>/reference/edland.linear.power.html</loc></url>
+<url><loc>/reference/effective.sd.html</loc></url>
 <url><loc>/reference/hu.mackey.thomas.linear.power.html</loc></url>
 <url><loc>/reference/index.html</loc></url>
 <url><loc>/reference/liu.liang.linear.power.html</loc></url>
 <url><loc>/reference/lmmpower.html</loc></url>
 <url><loc>/reference/longpower-package.html</loc></url>
+<url><loc>/reference/power.effective.sd.html</loc></url>
 <url><loc>/reference/power.longtest.html</loc></url>
 <url><loc>/reference/power.mmrm.ar1.html</loc></url>
 <url><loc>/reference/power.mmrm.html</loc></url>
 <url><loc>/reference/print.power.longtest.html</loc></url>
+<url><loc>/reference/retention.to.pattern.html</loc></url>
 </urlset>
 

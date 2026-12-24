@@ -31,7 +31,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">longpower</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.28</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.1.0</span>
       </span>
     </div>
 
@@ -42,6 +42,27 @@
 </li>
 <li>
   <a href="../reference/index.html">Reference</a>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Articles
+
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu">
+<li>
+      <a href="../articles/effective-sd.html">Effective-SD approximations from a pilot standard error</a>
+    </li>
+    <li>
+      <a href="../articles/mmrm.html">Using fitted mmrm models and effect uncertainty ranges</a>
+    </li>
+    <li>
+      <a href="../articles/power-curves.html">Power curves: a visual map of longpower workflows</a>
+    </li>
+  </ul>
+</li>
+<li>
+  <a href="../news/index.html">Changelog</a>
 </li>
       </ul>
 <ul class="nav navbar-nav navbar-right">
@@ -111,8 +132,8 @@ correlated. This is exactly equivalent to a random effects model which
 includes a random intercept for each cluster of correlated observations.
 Sample sizes for study designs using these models can be calculated
 using a simple formula such as that in <span class="citation">Diggle et
-al. (1994)</span>, page 29. The formula requires the number visits, the
-interval between visits, the estimated model variance
+al. (1994)</span>, page 29. The formula requires the number of visits,
+the interval between visits, the estimated model variance
 (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>σ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\sigma^2</annotation></semantics></math>),
 the within subject correlation
 (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ρ</mi><annotation encoding="application/x-tex">\rho</annotation></semantics></math>),
@@ -160,7 +181,7 @@ and
 The variance of the random intercept,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>α</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{var}(\alpha_i)</annotation></semantics></math>,
 and the residual variance,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{var}(\varepsilon_{ij})</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow><mo>*</mo></msubsup><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{var}(\varepsilon_{ij}^*)</annotation></semantics></math>,
 are easily obtainable from the output of mixed effects fitting software
 so that one might fit a random effects model to pilot data to educate a
 power calculation using the GEE formula of <span class="citation">Diggle
@@ -170,8 +191,8 @@ groups, a common visit schedule for all subjects
 for all
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>i</mi><mo>,</mo><mi>j</mi><mo>,</mo><mi>k</mi></mrow><annotation encoding="application/x-tex">i,j,k</annotation></semantics></math>),
 and a random intercept model; the number of subjects per group is:
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mfrac><mrow><mn>2</mn><mo stretchy="false" form="prefix">(</mo><msub><mi>z</mi><mi>α</mi></msub><mo>+</mo><msub><mi>z</mi><mi>Q</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo stretchy="false" form="prefix">(</mo><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>α</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow><mo>*</mo></msubsup><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>α</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>/</mi><msup><mi>σ</mi><mn>2</mn></msup><mo stretchy="false" form="postfix">)</mo></mrow><mrow><mi>n</mi><msubsup><mi>s</mi><mi>x</mi><mn>2</mn></msubsup><msup><mi>d</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding="application/x-tex">
-m = \frac{2(z_\alpha + z_Q)^2(\mathrm{var}(\alpha_i) + \mathrm{var}(\varepsilon_{ij}^*))^2(1-\mathrm{var}(\alpha_i)/\sigma^2)}{ns_x^2d^2}
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>m</mi><mo>=</mo><mfrac><mrow><mn>2</mn><mo stretchy="false" form="prefix">(</mo><msub><mi>z</mi><mi>α</mi></msub><mo>+</mo><msub><mi>z</mi><mi>Q</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mn>2</mn></msup><mo stretchy="false" form="prefix">(</mo><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>α</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ε</mi><mrow><mi>i</mi><mi>j</mi></mrow><mo>*</mo></msubsup><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mrow><mi mathvariant="normal">v</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">r</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>α</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>/</mi><msup><mi>σ</mi><mn>2</mn></msup><mo stretchy="false" form="postfix">)</mo></mrow><mrow><mi>n</mi><msubsup><mi>s</mi><mi>x</mi><mn>2</mn></msubsup><msup><mi>d</mi><mn>2</mn></msup></mrow></mfrac></mrow><annotation encoding="application/x-tex">
+m = \frac{2(z_\alpha + z_Q)^2(\mathrm{var}(\alpha_i) + \mathrm{var}(\varepsilon_{ij}^*))(1-\mathrm{var}(\alpha_i)/\sigma^2)}{ns_x^2d^2}
 </annotation></semantics></math> where
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>z</mi><mi>p</mi></msub><annotation encoding="application/x-tex">z_p</annotation></semantics></math>
 is the
@@ -230,9 +251,9 @@ Y_{ij} = \mathbf{x}_{ij}'\mathbf{\psi} + \mathbf{z}_{ij}'\mathbf{\lambda} + \var
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝛆</mi><mi>𝐢</mi></msub><mo>∼</mo><mi>N</mi><mo stretchy="false" form="prefix">(</mo><mn>𝟎</mn><mo>,</mo><msup><mi>σ</mi><mn>2</mn></msup><mi>R</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathbf{\varepsilon_i}\sim N(\mathbf{0},\sigma^2R)</annotation></semantics></math>
 and the covariates for individual
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>i</mi><annotation encoding="application/x-tex">i</annotation></semantics></math>,
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐱</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msubsup><mi>𝐱</mi><mrow><mi>i</mi><mn>1</mn></mrow><mo>′</mo></msubsup><mo>,</mo><mi>…</mi><mo>,</mo><msubsup><mi>𝐱</mi><mrow><mi>i</mi><mn>1</mn></mrow><mo>′</mo></msubsup><msubsup><mo stretchy="false" form="postfix">)</mo><mrow><mi>n</mi><mo>×</mo><mi>p</mi></mrow><mo>′</mo></msubsup></mrow><annotation encoding="application/x-tex">\mathbf{x}_{i}=(\mathbf{x}_{i1}', \ldots, \mathbf{x}_{i1}')'_{n\times p}</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐱</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msubsup><mi>𝐱</mi><mrow><mi>i</mi><mn>1</mn></mrow><mo>′</mo></msubsup><mo>,</mo><mi>…</mi><mo>,</mo><msubsup><mi>𝐱</mi><mrow><mi>i</mi><mi>n</mi></mrow><mo>′</mo></msubsup><msubsup><mo stretchy="false" form="postfix">)</mo><mrow><mi>n</mi><mo>×</mo><mi>p</mi></mrow><mo>′</mo></msubsup></mrow><annotation encoding="application/x-tex">\mathbf{x}_{i}=(\mathbf{x}_{i1}', \ldots, \mathbf{x}_{in}')'_{n\times p}</annotation></semantics></math>
 and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐳</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msubsup><mi>𝐳</mi><mrow><mi>i</mi><mn>1</mn></mrow><mo>′</mo></msubsup><mo>,</mo><mi>…</mi><mo>,</mo><msubsup><mi>𝐳</mi><mrow><mi>i</mi><mn>1</mn></mrow><mo>′</mo></msubsup><msubsup><mo stretchy="false" form="postfix">)</mo><mrow><mi>n</mi><mo>×</mo><mi>q</mi></mrow><mo>′</mo></msubsup></mrow><annotation encoding="application/x-tex">\mathbf{z}_{i}=(\mathbf{z}_{i1}', \ldots, \mathbf{z}_{i1}')'_{n\times q}</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐳</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msubsup><mi>𝐳</mi><mrow><mi>i</mi><mn>1</mn></mrow><mo>′</mo></msubsup><mo>,</mo><mi>…</mi><mo>,</mo><msubsup><mi>𝐳</mi><mrow><mi>i</mi><mi>n</mi></mrow><mo>′</mo></msubsup><msubsup><mo stretchy="false" form="postfix">)</mo><mrow><mi>n</mi><mo>×</mo><mi>q</mi></mrow><mo>′</mo></msubsup></mrow><annotation encoding="application/x-tex">\mathbf{z}_{i}=(\mathbf{z}_{i1}', \ldots, \mathbf{z}_{in}')'_{n\times q}</annotation></semantics></math>,
 arise from a known discrete distribution. For our placebo controlled
 longitudinal study, the fully specified model is of the form: <span class="math display">$$
 Y_{ij}=\beta_0 + \beta_1\{{\rm Group}_{i}=A\} + \beta_2t_{ij} +
@@ -245,13 +266,13 @@ and nuisance parameter is
 The covariates are distributed as
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐱</mi><mi>i</mi></msub><mo>=</mo><mi>𝐭</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mn>1</mn></msub><mo>,</mo><mi>…</mi><mo>,</mo><msub><mi>t</mi><mi>n</mi></msub><msup><mo stretchy="false" form="postfix">)</mo><mo>′</mo></msup></mrow><annotation encoding="application/x-tex">\mathbf{x}_{i} = \mathbf{t}= (t_1, \ldots, t_n)'</annotation></semantics></math>
 and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐳</mi><mi>j</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">[</mo><mn>𝟏</mn><mspace width="0.167em"></mspace><mn>𝟏</mn><mspace width="0.167em"></mspace><mi>𝐭</mi><msub><mo stretchy="false" form="postfix">]</mo><mrow><mi>n</mi><mo>×</mo><mn>3</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\mathbf{z}_j = [\mathbf{1}\, \mathbf{1}\, \mathbf{t}]_{n\times3}</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐳</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">[</mo><mn>𝟏</mn><mspace width="0.167em"></mspace><mn>𝟏</mn><mspace width="0.167em"></mspace><mi>𝐭</mi><msub><mo stretchy="false" form="postfix">]</mo><mrow><mi>n</mi><mo>×</mo><mn>3</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\mathbf{z}_i = [\mathbf{1}\, \mathbf{1}\, \mathbf{t}]_{n\times3}</annotation></semantics></math>
 with probability 1/2 (Group A); and
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐱</mi><mi>i</mi></msub><mo>=</mo><mn>𝟎</mn></mrow><annotation encoding="application/x-tex">\mathbf{x}_{i} = \mathbf{0}</annotation></semantics></math>
 and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐳</mi><mi>j</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">[</mo><mn>𝟏</mn><mspace width="0.167em"></mspace><mn>𝟎</mn><mspace width="0.167em"></mspace><mi>𝐭</mi><msub><mo stretchy="false" form="postfix">]</mo><mrow><mi>n</mi><mo>×</mo><mn>3</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\mathbf{z}_j = [\mathbf{1}\, \mathbf{0}\, \mathbf{t}]_{n\times3}</annotation></semantics></math>
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>𝐳</mi><mi>i</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">[</mo><mn>𝟏</mn><mspace width="0.167em"></mspace><mn>𝟎</mn><mspace width="0.167em"></mspace><mi>𝐭</mi><msub><mo stretchy="false" form="postfix">]</mo><mrow><mi>n</mi><mo>×</mo><mn>3</mn></mrow></msub></mrow><annotation encoding="application/x-tex">\mathbf{z}_i = [\mathbf{1}\, \mathbf{0}\, \mathbf{t}]_{n\times3}</annotation></semantics></math>
 with probability 1/2 (Group B).</p>
-<p>The Liu and Liang’s formula for linear models can be coded In R
+<p>The Liu and Liang’s formula for linear models can be coded in R
 as:</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/mcdonohue/longpower" class="external-link">longpower</a></span><span class="op">)</span></span></code></pre></div>
@@ -271,66 +292,79 @@ as:</p>
     alternative &lt;- match.arg(alternative)
     if (sum(c(!is.null(R), !is.null(R.list))) != 1) 
         stop("Exactly one of R or R.list must be specified.")
-    if (sum(Pi) != 1) 
-        stop("Pi must sum to 1.")
+    if (!is.list(u) || !is.list(v) || length(u) == 0L || length(u) != 
+        length(v)) 
+        stop("'u' and 'v' must be nonempty lists of the same length")
+    if (!is.numeric(Pi) || length(Pi) != length(u) || any(!is.finite(Pi)) || 
+        any(Pi &lt; 0) || abs(sum(Pi) - 1) &gt; 1e-08) 
+        stop("Pi must have one nonnegative probability per covariate type and sum to 1.")
     if (!is.null(R)) {
-        R.list &lt;- lapply(1:length(u), function(i) R)
+        R.list &lt;- lapply(seq_along(u), function(i) R)
     }
-    Rinv &lt;- lapply(1:length(R.list), function(i) {
+    if (length(R.list) != length(u)) 
+        stop("R.list and u must have the same length")
+    Rinv &lt;- lapply(seq_along(R.list), function(i) {
         R &lt;- R.list[[i]]
-        if (is.null(dim(R)) &amp; length(R) == 1 &amp; length(u[[i]]) &gt; 
+        observations &lt;- NROW(u[[i]])
+        if (is.null(dim(R)) &amp; length(R) == 1 &amp; observations &gt; 
             1) {
-            R &lt;- matrix(R, length(u[[i]]), length(u[[i]])) + 
-                diag(1 - R, length(u[[i]]))
+            R &lt;- matrix(R, observations, observations) + diag(1 - 
+                R, observations)
         }
-        else if (is.null(dim(R)) &amp; length(R) == 1 &amp; length(u[[i]]) == 
+        else if (is.null(dim(R)) &amp; length(R) == 1 &amp; observations == 
             1) {
-            R &lt;- matrix(R, length(u[[i]]), length(u[[i]]))
+            R &lt;- matrix(R, observations, observations)
         }
         return(solve(R))
     })
-    n.body &lt;- quote({
-        Ipl &lt;- 0
-        for (i in 1:length(u)) Ipl &lt;- Ipl + Pi[i] * t(u[[i]]) %*% 
-            Rinv[[i]] %*% v[[i]]
-        Ipl &lt;- Ipl/sigma2
-        Ill &lt;- 0
-        for (i in 1:length(u)) Ill &lt;- Ill + Pi[i] * t(v[[i]]) %*% 
-            Rinv[[i]] %*% v[[i]]
-        Illinv &lt;- solve(Ill/sigma2)
-        Sigma1 &lt;- 0
-        for (i in 1:length(u)) Sigma1 &lt;- Sigma1 + Pi[i] * (t(u[[i]]) - 
-            Ipl %*% Illinv %*% t(v[[i]])) %*% Rinv[[i]] %*% (u[[i]] - 
-            v[[i]] %*% Illinv %*% t(Ipl))
-        Sigma1 &lt;- Sigma1/sigma2
-        (qnorm(1 - ifelse(alternative == "two.sided", sig.level/2, 
-            sig.level)) + qnorm(power))^2/(delta %*% Sigma1 %*% 
-            delta)[1, 1]
-    })
-    if (is.null(N)) 
-        N &lt;- eval(n.body)
-    else if (is.null(sig.level)) 
-        sig.level &lt;- uniroot(function(sig.level) eval(n.body) - 
-            N, c(1e-10, 1 - 1e-10), tol = tol, extendInt = "yes")$root
-    else if (is.null(power)) 
-        power &lt;- uniroot(function(power) eval(n.body) - N, c(0.001, 
-            1 - 1e-10), tol = tol, extendInt = "yes")$root
-    else if (is.null(delta)) 
-        delta &lt;- uniroot(function(delta) eval(n.body) - N, sqrt(sigma2) * 
-            c(1e-07, 1e+07), tol = tol, extendInt = "downX")$root
-    else if (is.null(sigma2)) 
-        sigma2 &lt;- uniroot(function(sigma2) eval(n.body) - N, 
-            delta * c(1e-07, 1e+07), tol = tol, extendInt = "yes")$root
-    else stop("internal error", domain = NA)
+    Ipl &lt;- Ill &lt;- 0
+    for (i in seq_along(u)) {
+        Ipl &lt;- Ipl + Pi[i] * t(u[[i]]) %*% Rinv[[i]] %*% v[[i]]
+        Ill &lt;- Ill + Pi[i] * t(v[[i]]) %*% Rinv[[i]] %*% v[[i]]
+    }
+    Illinv &lt;- solve(Ill)
+    Sigma1 &lt;- 0
+    for (i in seq_along(u)) {
+        residual &lt;- u[[i]] - v[[i]] %*% Illinv %*% t(Ipl)
+        Sigma1 &lt;- Sigma1 + Pi[i] * t(residual) %*% Rinv[[i]] %*% 
+            residual
+    }
+    if (is.null(delta)) {
+        if (nrow(Sigma1) != 1L) 
+            stop("solving for 'delta' requires a scalar effect")
+        magnitude &lt;- NULL
+        variance &lt;- sigma2/Sigma1[1, 1]
+    }
+    else {
+        magnitude &lt;- sqrt(as.numeric(t(delta) %*% Sigma1 %*% 
+            delta))
+        variance &lt;- sigma2
+    }
+    if (is.null(sigma2)) {
+        z &lt;- qnorm(sig.level/ifelse(alternative == "two.sided", 
+            2, 1), lower.tail = FALSE) + qnorm(power)
+        if (z &lt;= 0) 
+            stop("target power must exceed the zero-effect power")
+        sigma2 &lt;- N * magnitude^2/z^2
+    }
+    else {
+        calculated &lt;- .longpower_normal(N, magnitude, power, 
+            sig.level, as.numeric(variance), alternative)
+        N &lt;- calculated$n
+        if (is.null(delta)) 
+            delta &lt;- calculated$delta
+        power &lt;- calculated$power
+        sig.level &lt;- calculated$sig.level
+    }
     METHOD &lt;- "Longitudinal linear model power calculation (Liu &amp; Liang, 1997)"
     structure(list(N = N, n = N * Pi, delta = delta, sigma2 = sigma2, 
         sig.level = sig.level, power = power, alternative = alternative, 
         R = R, note = "N is *total* sample size and n is sample size in *each* group", 
         method = METHOD), class = "power.longtest")
 }
-&lt;bytecode: 0x555e27e29718&gt;
+&lt;bytecode: 0x55f62eae1418&gt;
 &lt;environment: namespace:longpower&gt;</code></pre>
-<p>The parameters include <code>d</code>, the effect size (possibly
+<p>The parameters include <code>delta</code>, the effect size (possibly
 vector); <code>u</code>, the list of covariate vectors or matrices
 associated with the parameter of interest; <code>v</code>, the
 respective list of covariate vectors or matrices associated with the
@@ -355,7 +389,7 @@ via the <code><a href="../reference/diggle.linear.power.html">diggle.linear.powe
 <span><span class="va">tab.diggle</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/outer.html" class="external-link">outer</a></span><span class="op">(</span><span class="va">rho</span>, <span class="va">sigma2</span>, </span>
 <span>      <span class="fu"><a href="https://rdrr.io/r/base/Vectorize.html" class="external-link">Vectorize</a></span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">rho</span>, <span class="va">sigma2</span><span class="op">)</span><span class="op">{</span></span>
 <span>        <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">ceiling</a></span><span class="op">(</span><span class="fu"><a href="../reference/diggle.linear.power.html">diggle.linear.power</a></span><span class="op">(</span></span>
-<span>          d<span class="op">=</span><span class="fl">0.5</span>,</span>
+<span>          delta<span class="op">=</span><span class="fl">0.5</span>,</span>
 <span>          t<span class="op">=</span><span class="va">t</span>,</span>
 <span>          sigma2<span class="op">=</span><span class="va">sigma2</span>,</span>
 <span>          R<span class="op">=</span><span class="va">rho</span>,</span>
@@ -408,7 +442,7 @@ and set <code>R</code> equal to the covariance matrix for
 <span><span class="va">sig2.s</span> <span class="op">&lt;-</span> <span class="fl">24</span></span>
 <span><span class="co"># residual var</span></span>
 <span><span class="va">sig2.e</span> <span class="op">&lt;-</span> <span class="fl">10</span></span>
-<span><span class="co"># covariance of slope and intercep</span></span>
+<span><span class="co"># covariance of slope and intercept</span></span>
 <span><span class="va">cov.s.i</span> <span class="op">&lt;-</span> <span class="fl">0.8</span><span class="op">*</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="va">sig2.i</span><span class="op">)</span><span class="op">*</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">sqrt</a></span><span class="op">(</span><span class="va">sig2.s</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">cov.t</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">t1</span>, <span class="va">t2</span>, <span class="va">sig2.i</span>, <span class="va">sig2.s</span>, <span class="va">cov.s.i</span><span class="op">)</span><span class="op">{</span></span>
@@ -594,6 +628,16 @@ working example:</p>
 <!-- sum(sim)/B -->
 <!-- ``` -->
 </div>
+</div>
+<div class="section level2">
+<h2 id="related-vignettes">Related vignettes<a class="anchor" aria-label="anchor" href="#related-vignettes"></a>
+</h2>
+<p><code><a href="../articles/mmrm.html">vignette("mmrm")</a></code> covers fitted <code>mmrm</code> models
+and last-visit endpoints, <code><a href="../articles/effective-sd.html">vignette("effective-sd")</a></code> covers
+approximations scaled from a pilot standard error, and
+<code><a href="../articles/power-curves.html">vignette("power-curves")</a></code> shows power curves across all of
+these workflows, including native versus naive attrition
+adjustments.</p>
 </div>
 <div class="section level2">
 <h2 class="unnumbered" id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
