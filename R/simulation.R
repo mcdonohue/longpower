@@ -365,7 +365,9 @@ print.longpower.spec <- function(x, ...) {
 #' failures next to the analytic (expected-information) prediction.
 #'
 #' Each replicate uses its own L'Ecuyer-CMRG stream derived from \code{seed},
-#' so results do not depend on the number of workers. Within a replicate the
+#' so the simulated trials do not depend on the number of workers or the chunk
+#' size. Fitted estimates can differ in the last few digits between the main
+#' session and workers, which run single-threaded BLAS. Within a replicate the
 #' same participants (residuals, dropout uniforms, and visit times) are used
 #' for every sample size, effect size, and analysis (common random numbers),
 #' and smaller trials are prefixes of larger ones. Group sizes are fixed at

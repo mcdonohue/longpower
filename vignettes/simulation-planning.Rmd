@@ -230,8 +230,10 @@ power.simulate(edland, N = 300, delta = 1.5, B = 1000, analysis = "lmer",
 ## Efficiency and reproducibility
 
 - **Streams:** replicate \(r\) uses the \(r\)-th L'Ecuyer-CMRG stream from
-  `seed`, so results do not depend on the number of workers or the chunk
-  size. The caller's random number state is restored.
+  `seed`, so the simulated trials do not depend on the number of workers or
+  the chunk size. Fitted estimates can differ in the last few digits between
+  serial and parallel runs, because workers use single-threaded BLAS. The
+  caller's random number state is restored.
 - **Common random numbers:** within a replicate, every sample size, effect
   size, and analysis uses the same participants (residuals, dropout
   uniforms, visit times), and smaller trials are prefixes of larger ones.

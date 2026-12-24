@@ -193,5 +193,8 @@ test_that("parallel runs reproduce serial runs", {
           "parallel workers need the installed package (run under R CMD check)")
   a <- power.simulate(edland_spec, N = 30, delta = 1, B = 4, chunk = 1, seed = 9)
   b <- power.simulate(edland_spec, N = 30, delta = 1, B = 4, chunk = 1, seed = 9, cores = 2)
-  expect_identical(a$replicates$estimate, b$replicates$estimate)
+  expect_identical(a$replicates$status, b$replicates$status)
+  # Workers run single-threaded BLAS, so estimates can differ from the main
+  # process in the last digits; the simulated trials themselves are the same.
+  expect_equal(a$replicates$estimate, b$replicates$estimate, tolerance = 1e-10)
 })
