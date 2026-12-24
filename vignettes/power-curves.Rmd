@@ -1,6 +1,7 @@
 ---
 title: "Power curves: a visual map of longpower workflows"
 output: rmarkdown::html_vignette
+bibliography: longpower.bib
 vignette: >
   %\VignetteIndexEntry{Power curves: a visual map of longpower workflows}
   %\VignetteEngine{knitr::rmarkdown}
@@ -8,8 +9,12 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
+# Vector figures stay sharp when resized in the RStudio viewer. The explicit
+# display width also keeps the high-resolution PNG fallback from being enlarged.
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
-                      fig.height = 4.8, dpi = 72)
+                      fig.height = 4.8, out.width = "100%",
+                      dev = if (isTRUE(capabilities("cairo"))) "svg" else "png",
+                      dpi = 192, fig.retina = 1)
 library(longpower)
 has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
 has_gee <- requireNamespace("gee", quietly = TRUE)
@@ -37,8 +42,9 @@ final-completer count deflation?**
 | `cprm.power()` | random intercept/slope variances | change from baseline to the last visit (outcome) | separate visit means | yes, `p`, `p_2` | `n` group 1, `lambda` | 2-4 |
 | `lmmpower()` default | variances or `R` | slope difference | separate | Edland and Hu methods only | `n` group 1 | 1 |
 | `lmmpower()` on `lmer`, `lme`, `gee`, `mmrm` fits | fitted pilot | slope difference | separate | Edland/Hu for `lmer`, `lme` only | `n` group 1 | 1 |
-| `power.mmrm()` (explicit or fitted `mmrm`) | correlation, SDs, retention | difference at the last visit (outcome) | separate visit means, no baseline adjustment unless modeled | yes, retention `ra`, `rb` | total `N`, `lambda` | 2-4 |
-| `power.mmrm.ar1()` | AR(1) correlation, times, retention | difference at the last visit | separate visit means | yes | total `N`, `lambda` | 2 |
+| `power.mmrm()` (explicit or fitted `mmrm`) | correlation, SDs, retention for the specified response | final-visit treatment difference (outcome) | baseline-adjusted postbaseline covariance for usual MMRM; unadjusted raw-score case labeled separately | yes, retention `ra`, `rb` | total `N`, `lambda` | 2-4 |
+| cLDA information + `power.effective.sd()` | joint raw-score covariance and constrained design | final-visit treatment difference (outcome) | one shared baseline mean, separate postbaseline treatment effects | yes, expected pattern information | total randomized `N` converted to `n = N/2` | 3 |
+| `power.mmrm.ar1()` | AR(1) correlation, times, retention for the specified response | difference at the last visit | conditional covariance must itself satisfy AR(1); raw-score illustration labeled unadjusted | yes | total `N`, `lambda` | 2 |
 | `effective.sd()` + `power.effective.sd()` (raw, `lm`, `lmer`, `lme`, `gee`, `mmrm`) | SE of a pilot estimator, counts | the pilot estimator (its units) | as in the pilot analysis | embedded in the pilot SE only | `n` group 1; placebo pilots may change `lambda` | 1, 2, 5 |
 
 All calculations use the dominant-tail normal approximation for two-sided
@@ -70,6 +76,48 @@ N_grid <- seq(40, 800, by = 10)
 Every API is called with total randomized `N` converted to its own
 convention (balanced allocation): `n = N/2` for per-group arguments.
 
+### Baseline adjustment for the categorical-time endpoint analysis
+
+Usual trial MMRM analyzes postbaseline changes, with baseline score as a
+covariate. A raw-score analysis including baseline as an outcome instead uses
+cLDA's common baseline mean. These parameterizations are described in
+Section 2.1 of @donohue2023splines. The baseline-adjusted MMRM below has a
+separate treatment effect at every postbaseline visit and visit-specific
+baseline coefficients; it does not constrain treatment effects to be linear.
+
+For the shared Gaussian covariance `V`, fully observed baseline, and the
+balanced, outcome-independent monotone loss patterns in this example, let
+`P` denote postbaseline visits. Conditioning on baseline gives
+
+\[
+V_{P\mid0}=V_{PP}-V_{P0}V_{00}^{-1}V_{0P}.
+\]
+
+This is also the residual covariance of change from baseline adjusted for
+baseline: subtracting the observed baseline changes the baseline regression
+coefficient, not the conditional covariance. Use the whole conditional
+matrix, not just a smaller endpoint SD. The retention vector must exclude
+the baseline row too. Complete baseline is not equivalent to complete
+postbaseline follow-up: subjects with baseline only remain in randomized N.
+
+```{r baseline-covariance}
+conditional_post <- function(S) {
+  post <- seq.int(2L, nrow(S))
+  cross <- S[post, 1L, drop = FALSE]
+  S[post, post, drop = FALSE] - tcrossprod(cross) / S[1L, 1L]
+}
+V_post <- conditional_post(V)
+c(raw_endpoint_SD = sqrt(V[J, J]),
+  baseline_adjusted_endpoint_SD = sqrt(V_post[J - 1L, J - 1L]))
+```
+
+The adjustment uses the actual baseline-to-postbaseline covariance. It is
+not approximated by removing or reducing the random-intercept variance.
+The cLDA calculation in Section 3 independently uses the full joint covariance
+and a constrained mean design. Its agreement with this conditional calculation
+is specific to the stated assumptions and asymptotic information comparison;
+it is not a claim of identical finite-sample fitted results under all designs.
+
 ```{r wrappers}
 curve <- function(f) vapply(N_grid, f, numeric(1))
 complete_p <- c(rep(0, J - 1), 1)
@@ -96,6 +144,12 @@ pw <- list(
     S <- marginal(par)
     power.mmrm(N = N, Ra = cov2cor(S), ra = r, sigmaa = sqrt(S[J, J]),
                delta = delta_last)$power
+  },
+  mmrm.adj = function(N, r = rep(1, J), par = var_par) {
+    S <- conditional_post(marginal(par))
+    K <- nrow(S)
+    power.mmrm(N = N, Ra = cov2cor(S), ra = r[-1L],
+      sigmaa = sqrt(S[K, K]), delta = delta_last)$power
   })
 ```
 
@@ -192,8 +246,9 @@ complete-data requirement \(N_{\mathrm{complete}}\) becomes
 shortcut for the intended all-available-data analysis, not an instruction to
 discard partial follow-up.
 
-The native adjustments use the information in incomplete trajectories under
-monotone, missing-at-random dropout: last-visit probabilities
+The native adjustments use expected information from incomplete trajectories.
+The synthetic loss patterns here are monotone and outcome-independent, a
+special case of missing at random. The inputs are last-visit probabilities
 \(p_j = r_j - r_{j+1}\) (`retention.to.pattern()`) for Edland, Hu, and CPRM,
 and retention vectors for `power.mmrm()`. Each pair below holds the method,
 covariance, effect, and tail convention fixed and changes only the attrition
@@ -207,7 +262,7 @@ retention <- list(early = c(1, rep(r_final, J - 1)),
 naive <- function(f, r) function(N) f(r * N)    # complete-data formula at r N
 native_pair <- function(method, r) {
   f <- pw[[method]]
-  native <- if (method == "mmrm") function(N) f(N, r = r) else
+  native <- if (method %in% c("mmrm", "mmrm.adj")) function(N) f(N, r = r) else
     function(N) f(N, p = retention.to.pattern(r))
   cbind(native = curve(native), naive = curve(naive(f, min(r))))
 }
@@ -217,10 +272,10 @@ native_pair <- function(method, r) {
 # Gradual loss to final retention 0.7 in each panel
 op <- par(mfrow = c(2, 2), mar = c(4, 4, 2.5, 1))
 r <- retention$gradual
-for (m in c("edland", "hu", "cprm", "mmrm")) {
+for (m in c("edland", "hu", "cprm", "mmrm.adj")) {
   pair <- native_pair(m, r)
   label <- c(edland = "Edland slope", hu = "Hu slope (common baseline)",
-             cprm = "CPRM change at last visit", mmrm = "MMRM last-visit difference")[m]
+             cprm = "CPRM change (unadjusted)", mmrm.adj = "Baseline-adjusted MMRM")[m]
   plot_curves(cbind(pair, "no attrition" = curve(pw[[m]])),
               label, cols = c(2, 4, 1),
               lty = c(1, 2, 3))
@@ -243,7 +298,11 @@ range(100 * gap_diggle)   # percentage points, naive Diggle minus native Edland
 ### AR(1) endpoint and fitted or effective-SD equivalents
 
 `power.mmrm.ar1()` is the AR(1) special case of `power.mmrm()`. The two are
-compared here with \(\rho = 0.8\) between adjacent visits:
+compared here with \(\rho = 0.8\) between adjacent visits. This is an
+**unadjusted raw-score illustration** of the AR(1) identity. Conditioning on
+baseline generally changes the covariance structure; baseline adjustment
+therefore uses the general formula with `V_post`, rather than reusing an
+unconditional AR(1) covariance unchanged:
 
 ```{r ar1}
 ar1 <- function(N, r) power.mmrm.ar1(N = N, rho = 0.8, ra = r, sigmaa = 7,
@@ -265,10 +324,11 @@ pilot estimation error, the pilot SEs below are set to their exact
 information-based values for a 100-per-arm pilot.
 
 ```{r esd-attrition}
-S <- marginal(var_par)
-phi <- function(r) power.mmrm(N = 1, Ra = cov2cor(S), ra = r, sigmaa = 1,
+S <- conditional_post(marginal(var_par))
+K_post <- nrow(S)
+phi <- function(r) power.mmrm(N = 1, Ra = cov2cor(S), ra = r[-1L], sigmaa = 1,
                               delta = 1)$phi1
-pilot_se <- function(r) sqrt(S[J, J] * phi(r) * (1 / 100 + 1 / 100))
+pilot_se <- function(r) sqrt(S[K_post, K_post] * phi(r) * (1 / 100 + 1 / 100))
 esd_attrited <- effective.sd(se = pilot_se(retention$gradual), pilot.n = c(100, 100),
                              pilot = "two.arm", count.basis = "randomized")
 esd_complete <- effective.sd(se = pilot_se(rep(1, J)), pilot.n = c(100, 100),
@@ -278,40 +338,116 @@ esd <- cbind(
     power.effective.sd(esd_attrited, n = N / 2, delta = delta_last)$power),
   "complete pilot, completer N" = curve(function(N)
     power.effective.sd(esd_complete, n = r_final * N / 2, delta = delta_last)$power))
-mm <- native_pair("mmrm", retention$gradual)
+mm <- native_pair("mmrm.adj", retention$gradual)
 c(max_vs_native = max(abs(esd[, 1] - mm[, "native"])),
   max_vs_naive = max(abs(esd[, 2] - mm[, "naive"])))
 ```
 
-Both match their MMRM counterparts to rounding error. Deflating the attrited
-pilot's projection again would count the loss twice.
+Both match their baseline-adjusted MMRM counterparts to rounding error.
+Their pilot SEs and retention vectors refer to the conditional postbaseline
+analysis, while the participant counts remain on the randomized basis.
+Deflating the attrited pilot's projection again would count the loss twice.
 
 ## 3. Different analyses of the same clinical alternative
 
-These calculations answer different questions about the same linear
-trajectory: a slope difference with separate arm intercepts (Edland),
-a slope difference with a common baseline mean (Hu), change from baseline to
-the last visit (CPRM), and the last-visit difference without baseline
-adjustment (MMRM). Their curves should not coincide.
+The primary categorical-time comparators are **baseline-adjusted MMRM** and
+**cLDA**, not an unadjusted raw-score final-visit test. In the former, a typical
+postbaseline mean model is `change ~ treatment * visit + baseline * visit`.
+In cLDA, raw scores include baseline as a response, with no treatment effect
+at baseline and a separate treatment effect at each follow-up visit. This is
+the parameterization described in Section 2.1 of @donohue2023splines.
 
-```{r analyses, fig.height=4.4}
-analyses <- function(p, r) cbind(
-  "slope, separate baselines (Edland)" = curve(function(N) pw$edland(N, p = p)),
-  "slope, common baseline (Hu)" = curve(function(N) pw$hu(N, p = p)),
-  "change to last visit (CPRM)" = curve(function(N) pw$cprm(N, p = p)),
-  "last-visit difference (MMRM)" = curve(function(N) pw$mmrm(N, r = r)))
-op <- par(mfrow = c(1, 2), mar = c(4, 4, 2.5, 1))
-plot_curves(analyses(complete_p, rep(1, J)), "Complete follow-up")
-plot_curves(analyses(retention.to.pattern(retention$gradual), retention$gradual),
-            "Gradual attrition to 0.7")
+For clarity, the cLDA mean design below has one shared mean for each visit
+and postbaseline treatment effects, with **no baseline treatment coefficient**.
+It sums joint Gaussian information over each arm's monotone observation
+patterns. Inverting that information gives the variance factor of the
+last-visit treatment contrast per total randomized participant. The
+information-based pilot SE then feeds the effective-SD workflow. No pilot
+model is being fitted to produce this oracle comparison.
+
+```{r clda-information}
+clda_factor <- function(S, r) {
+  K <- nrow(S)
+  # Common visit means, plus active-arm deviations at postbaseline visits.
+  effects <- rbind(rep(0, K - 1L), diag(K - 1L))
+  X_control <- cbind(diag(K), matrix(0, K, K - 1L))
+  X_active <- cbind(diag(K), effects)
+  probability <- -diff(c(r, 0))
+  info <- matrix(0, 2L * K - 1L, 2L * K - 1L)
+  for (Xg in list(X_control, X_active)) {
+    for (k in seq_len(K)) {
+      if (probability[k] == 0) next
+      rows <- seq_len(k)
+      Xk <- Xg[rows, , drop = FALSE]
+      info <- info + 0.5 * probability[k] *
+        crossprod(Xk, solve(S[rows, rows, drop = FALSE], Xk))
+    }
+  }
+  # The last parameter is the treatment difference at the last visit.
+  unname(solve(info)[ncol(info), ncol(info)])
+}
+clda_esd <- function(r) effective.sd(
+  se = sqrt(clda_factor(V, r) / 200), pilot.n = c(100, 100),
+  pilot = "two.arm", count.basis = "randomized",
+  label = "cLDA final-visit contrast, joint-information calibration",
+  units = "points")
+
+analyses <- function(p, r) {
+  e <- clda_esd(r)
+  cbind(
+    "Linear slope: separate baselines" = curve(function(N) pw$edland(N, p = p)),
+    "Linear slope: shared baseline (Hu)" = curve(function(N) pw$hu(N, p = p)),
+    "CPRM: unadjusted change contrast" = curve(function(N) pw$cprm(N, p = p)),
+    "Baseline-adjusted MMRM" = curve(function(N) pw$mmrm.adj(N, r = r)),
+    "cLDA: shared baseline, categorical time" = curve(function(N)
+      power.effective.sd(e, n = N / 2, delta = delta_last)$power),
+    "Raw endpoint: unadjusted reference" = curve(function(N) pw$mmrm(N, r = r)))
+}
+analysis_curves <- list(
+  "Complete follow-up" = analyses(complete_p, rep(1, J)),
+  "Gradual attrition to 0.7" = analyses(
+    retention.to.pattern(retention$gradual), retention$gradual))
+# These two parameterizations agree under this known-covariance scenario.
+sapply(analysis_curves, function(a) max(abs(a[, 4L] - a[, 5L])))
+stopifnot(all(vapply(analysis_curves, function(a)
+  max(abs(a[, 4L] - a[, 5L])) < 1e-8, logical(1))))
+```
+
+The baseline-adjusted MMRM and cLDA curves coincide here to numerical
+precision. They are stored and checked separately; the plot uses one line
+for both so their overlap does not hide a workflow. The grey unadjusted
+raw-score curve is retained only to illustrate the cost of omitting baseline
+adjustment and is **not** presented as usual trial MMRM.
+
+```{r analyses-plot, fig.height=8.6}
+op <- par(mfrow = c(2, 1), mar = c(4, 4, 2.5, 1))
+for (label in names(analysis_curves)) {
+  a <- analysis_curves[[label]][, -5L, drop = FALSE]
+  colnames(a)[4L] <- "Baseline-adjusted MMRM / cLDA"
+  plot_curves(a, label,
+    cols = c("#0072B2", "#D55E00", "#009E73", "#000000", "grey60"),
+    lty = c(2, 1, 4, 1, 3))
+}
 par(op)
 ```
 
-The common-baseline slope test needs the fewest participants because it
-borrows the baseline mean across arms. The last-visit comparison without
-baseline adjustment needs the most here, because the large random-intercept
-variance is not removed. These differences come from the analyses, not from
-the attrition adjustment.
+Under the linear treatment trajectory, all alternatives imply the same
+2.25-point final-visit benefit. Linear-slope models additionally impose a
+trajectory shape and may gain precision from that constraint. Baseline-adjusted
+MMRM and cLDA retain separate postbaseline treatment effects. Thus any
+remaining power difference should be interpreted in light of those mean-model
+assumptions, not as a general inefficiency of MMRM.
+
+The equivalence above uses fully observed baseline, common covariance,
+balanced randomized arms with the same outcome-independent loss pattern, and
+asymptotic information. Visit-specific baseline effects are allowed in the
+conditional MMRM. Restricting baseline to a single common coefficient across
+visits is an additional mean-model assumption and need not give the same
+comparison for an arbitrary joint covariance. Missing baseline, different covariance/mean restrictions,
+finite-sample covariance estimation, or different adjustment conventions can
+change the comparison. In particular, do not replace cLDA's shared baseline
+with separate raw-score baseline means, and do not add a deterministic
+zero-valued baseline change as an ordinary response in the change-score MMRM.
 
 ## 4. How large is the native-versus-naive gap?
 
@@ -336,7 +472,13 @@ solve_n <- function(method, power, p, r) {
       sig.b0b1 = cov.s.i, sig2.s = sig2.s, sig2.e = sig2.e, p = p,
       power = power))$N,
     mmrm = power.mmrm(Ra = cov2cor(V), ra = r, sigmaa = sqrt(V[J, J]),
-      delta = delta_last, power = power)$N)
+      delta = delta_last, power = power)$N,
+    mmrm.adj = {
+      S <- conditional_post(V)
+      K <- nrow(S)
+      power.mmrm(Ra = cov2cor(S), ra = r[-1L], sigmaa = sqrt(S[K, K]),
+        delta = delta_last, power = power)$N
+    })
 }
 required <- function(method, r, par = var_par) {
   old <- var_par; var_par <<- par; V <<- marginal(par)
@@ -350,13 +492,13 @@ required <- function(method, r, par = var_par) {
   out
 }
 enrolled <- function(N) 2 * ceiling(N / 2)
-methods <- c(edland = "Edland slope", hu = "Hu slope", cprm = "CPRM change",
-             mmrm = "MMRM last visit")
+methods <- c(edland = "Edland slope", hu = "Hu slope", cprm = "CPRM change (unadjusted)",
+             mmrm.adj = "Baseline-adjusted MMRM")
 tab <- do.call(rbind, lapply(names(methods), function(m) {
   req <- required(m, retention$gradual)
   N80 <- req[, "80%"]
   f <- pw[[m]]
-  native_power <- if (m == "mmrm") f(N80["native"], r = retention$gradual) else
+  native_power <- if (m %in% c("mmrm", "mmrm.adj")) f(N80["native"], r = retention$gradual) else
     f(N80["native"], p = retention.to.pattern(retention$gradual))
   data.frame(method = methods[[m]],
     N80_native = round(req["native", "80%"], 1), N80_naive = round(req["naive", "80%"], 1),
@@ -374,16 +516,18 @@ The scenario grid below varies final retention (1.0, 0.9, 0.8, 0.7, and a
 stress case of 0.5), the timing of loss (early, gradual, late), and the
 information available from incomplete trajectories. "Moderate" is the
 ADAS-cog example. "High intercept" has a larger random-intercept variance
-(stronger within-person correlation). "Covariate-adjusted" reduces the
-intercept variance to mimic adjustment for a strong baseline covariate,
-keeping everything else and the clinical effect fixed.
+(stronger within-person correlation). "Low intercept" changes that covariance
+component to 15, keeping the slope/residual variances and clinical effect
+fixed. These are different covariance scenarios, not substitutes for baseline
+adjustment. The MMRM calculations explicitly condition on the observed
+baseline in each scenario.
 
 ```{r grid}
 settings <- list(
   moderate = var_par,
   "high intercept" = modifyList(var_par, list(sig2.i = 200,
                                               cov.s.i = 0.8 * sqrt(200 * 24))),
-  "covariate-adjusted" = modifyList(var_par, list(sig2.i = 15,
+  "low intercept" = modifyList(var_par, list(sig2.i = 15,
                                                   cov.s.i = 0.8 * sqrt(15 * 24))))
 r_levels <- c(1, 0.9, 0.8, 0.7, 0.5)
 pattern <- function(rf, timing) switch(timing,
@@ -398,24 +542,27 @@ grid$rel_diff_pct <- mapply(function(m, s, timing, rf) {
 }, grid$method, grid$setting, grid$timing, grid$r)
 ```
 
-```{r grid-plot, fig.height=7.5}
-op <- par(mfrow = c(3, 4), mar = c(3.5, 3.5, 2, 0.5), mgp = c(2.2, 0.7, 0))
+```{r grid-plot, fig.height=7.2}
+# One four-panel figure per covariance scenario keeps text legible in HTML.
 cols <- c(early = 2, gradual = 1, late = 4)
 ylim <- range(0, grid$rel_diff_pct)
-for (s in names(settings)) for (m in names(methods)) {
-  plot(NA, xlim = rev(range(r_levels)), ylim = ylim, xlab = "Final retention",
-       ylab = "Naive vs native N (%)", main = paste(methods[[m]], "-", s),
-       cex.main = 0.8)
-  abline(h = c(0, 5), col = "grey80", lty = c(1, 3))
-  for (timing in names(cols)) {
-    d <- grid[grid$method == m & grid$setting == s & grid$timing == timing, ]
-    lines(d$r, d$rel_diff_pct, col = cols[timing], lwd = 2, type = "b", pch = 16,
-          cex = 0.6)
+for (s in names(settings)) {
+  op <- par(mfrow = c(2, 2), mar = c(4, 4, 3, 0.6), mgp = c(2.4, 0.7, 0))
+  for (m in names(methods)) {
+    plot(NA, xlim = rev(range(r_levels)), ylim = ylim, xlab = "Final retention",
+         ylab = "Naive vs native N (%)", main = paste(methods[[m]], s, sep = "\n"),
+         cex.main = 0.9)
+    abline(h = c(0, 5), col = "grey80", lty = c(1, 3))
+    for (timing in names(cols)) {
+      d <- grid[grid$method == m & grid$setting == s & grid$timing == timing, ]
+      lines(d$r, d$rel_diff_pct, col = cols[timing], lwd = 2, type = "b", pch = 16,
+            cex = 0.7)
+    }
+    if (m == names(methods)[1])
+      legend("topleft", names(cols), col = cols, lwd = 2, bty = "n", cex = 0.85)
   }
-  if (s == names(settings)[1] && m == names(methods)[1])
-    legend("topleft", names(cols), col = cols, lwd = 2, bty = "n", cex = 0.8)
+  par(op)
 }
-par(op)
 ```
 
 ```{r grid-table}
@@ -443,18 +590,21 @@ In this design:
   a common baseline mean (Hu), it informs only the shared intercept, which
   cancels from the slope difference, so the early-loss gap is exactly zero
   (confirmed against a direct GLS calculation). With separate intercepts
-  (Edland, CPRM) it helps a little. For the last-visit MMRM difference, without
-  baseline adjustment, it helps through the baseline-to-last-visit
-  correlation, so early-loss gaps are larger there.
-- **Dependence.** A larger random-intercept variance (stronger within-person
-  correlation) widens the early-loss gaps, and removing intercept variance, as
-  a strong baseline covariate would, narrows them. Late-loss gaps barely
-  change across these settings.
+  (Edland, CPRM) it can help with nuisance baseline means. For the
+  baseline-adjusted MMRM/cLDA comparison here, subjects with baseline only
+  have no postbaseline response information for the treatment contrast;
+  early-loss naive deflation therefore also agrees with the native calculation.
+  This differs from the explicitly unadjusted raw-score endpoint analysis.
+- **Dependence.** The value of a partial trajectory depends on the covariance
+  after the analysis's actual baseline treatment. Compare the computed
+  covariance scenarios within each analysis rather than attributing every
+  change to stronger raw-score correlation.
 
-Naive deflation is therefore a reasonable shortcut when loss is early, or
-retention is high, and especially for common-baseline slope analyses. It
-substantially overstates the required sample size when loss is gradual or
-late and retention is 0.8 or lower. The native adjustments are
+In these scenarios naive deflation is closest when loss is early or
+retention is high, including the shared-baseline slope and baseline-adjusted
+MMRM cases. Gradual or late loss can give larger gaps because usable partial
+follow-up remains; the tables and curves quantify the size for each analysis
+rather than assuming a universal practical threshold. The native adjustments are
 information-based calculations that assume monotone missing-at-random dropout
 and a correctly specified covariance, analyzed with all available data. They
 are references under those assumptions, not guaranteed empirical power.
@@ -486,3 +636,5 @@ plot_curves(cbind(sens, "placebo, lambda = 2" = alloc2,
 ```{r two-arm-reallocation, error=TRUE}
 power.effective.sd(e2, n = 200, delta = delta_slope, lambda = 2)
 ```
+
+## References

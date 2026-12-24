@@ -80,6 +80,12 @@ These corrections change some results for unequal-variance and dropout designs.
 
 ## Documentation and tests
 
+* Compare baseline-adjusted change-score MMRM and raw-score cLDA explicitly in
+  the power-curve vignette. Label the unadjusted raw-score endpoint as a
+  reference, and use actual conditional baseline adjustment in the attrition
+  comparisons. Use vector figures, a high-resolution bitmap fallback, and
+  less crowded panel layouts for sharper HTML/RStudio viewing.
+
 * Add a vignette for fitted `mmrm` models and effect uncertainty ranges; update
   the README and reference documentation, including sample-size conventions,
   endpoint effect units, approximation assumptions, and pilot-uncertainty limits.
