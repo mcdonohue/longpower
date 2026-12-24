@@ -34,7 +34,7 @@ We will discuss power and sample size estimation for randomized placebo controll
 
 ## Exchangeable correlation and random intercept models
 
-Suppose we wish to estimate the required sample size for inference regarding the interaction of treatment and time in a longitudinal, placebo controlled study. Such calculations are relatively straightforward when the inference is based on a GEE model in which the correlation structure is assumed to be "exchangeable." An exchangeable correlation structure specifies that all observations from within the same cluster, or repeated measures on the same subject, are equally correlated. This is exactly equivalent to a random effects model which includes a random intercept for each cluster of correlated observations. Sample sizes for study designs using these models can be calculated using a simple formula such as that in @diggle, page 29. The formula requires the number visits, the interval between visits, the estimated model variance ($\sigma^2$), the within subject correlation ($\rho$), and of course the usual sample size calculation inputs (power, significance level, and effect size). 
+Suppose we wish to estimate the required sample size for inference regarding the interaction of treatment and time in a longitudinal, placebo controlled study. Such calculations are relatively straightforward when the inference is based on a GEE model in which the correlation structure is assumed to be "exchangeable." An exchangeable correlation structure specifies that all observations from within the same cluster, or repeated measures on the same subject, are equally correlated. This is exactly equivalent to a random effects model which includes a random intercept for each cluster of correlated observations. Sample sizes for study designs using these models can be calculated using a simple formula such as that in @diggle, page 29. The formula requires the number of visits, the interval between visits, the estimated model variance ($\sigma^2$), the within subject correlation ($\rho$), and of course the usual sample size calculation inputs (power, significance level, and effect size).
 
 To translate the formula of @diggle to the random effects setting, let us first consider the details of the assumed error structure of the GEE framework. The GEE model assumes that the response for subject $i$ at time $t_{ij}$, denoted $Y_{ij}$, is the group mean, dependent on time and treatment, plus an error term $\varepsilon_{ij}$. Or, borrowing notation from @diggle, for group A:
 \[
@@ -42,9 +42,9 @@ Y_{ij} = \beta_{0A} + \beta_{1A}t_{ij} + \varepsilon_{ij},\quad i=1,\ldots,m; j=
 \]
 and similarly for Group B. The null hypothesis is $H_0: d=\beta_{1A} - \beta_{1B} = 0$. Under an exchangeable correlation structure  $\var(Y_{ij})=\var(\varepsilon_{ij})=\sigma^2$ and $\corr(Y_{ij},Y_{ik})=\corr(\varepsilon_{ij}, \varepsilon_{ik})=\rho$, for all subjects, $i$, and time points $j, k$. 
 
-In the mixed effects framework we can assume a random intercept model which is equivalent to the GEE model with exchangeable correlation structure. In this case we believe $\varepsilon_{ij} = \alpha_i + \varepsilon_{ij}^*$, where $\alpha_i$ is the random intercept term shared by all observations and $\varepsilon_{ij}^*$ are independent and identically distributed (iid) error terms. We see that $\var(Y_{ij})=\var(\varepsilon_{ij})=\var(\alpha_i) + \var(\varepsilon_{ij}^*)$ and $\corr(Y_{ij},Y_{ik})=E[(\alpha_i + \varepsilon_{ij}^*)(\alpha_i + \varepsilon_{ik}^*)]/\sigma^2=\var(\alpha_i)/\sigma^2$. The variance of the random intercept, $\var(\alpha_i)$, and the residual variance, $\var(\varepsilon_{ij})$, are easily obtainable from the output of mixed effects fitting software so that one might fit a random effects model to pilot data to educate a power calculation using the GEE formula of @diggle. Assuming equal numbers in the placebo and active groups, a common visit schedule for all subjects ($t_{ij} = t_{kj}$ for all $i,j,k$), and a random intercept model; the number of subjects per group is:
+In the mixed effects framework we can assume a random intercept model which is equivalent to the GEE model with exchangeable correlation structure. In this case we believe $\varepsilon_{ij} = \alpha_i + \varepsilon_{ij}^*$, where $\alpha_i$ is the random intercept term shared by all observations and $\varepsilon_{ij}^*$ are independent and identically distributed (iid) error terms. We see that $\var(Y_{ij})=\var(\varepsilon_{ij})=\var(\alpha_i) + \var(\varepsilon_{ij}^*)$ and $\corr(Y_{ij},Y_{ik})=E[(\alpha_i + \varepsilon_{ij}^*)(\alpha_i + \varepsilon_{ik}^*)]/\sigma^2=\var(\alpha_i)/\sigma^2$. The variance of the random intercept, $\var(\alpha_i)$, and the residual variance, $\var(\varepsilon_{ij}^*)$, are easily obtainable from the output of mixed effects fitting software so that one might fit a random effects model to pilot data to educate a power calculation using the GEE formula of @diggle. Assuming equal numbers in the placebo and active groups, a common visit schedule for all subjects ($t_{ij} = t_{kj}$ for all $i,j,k$), and a random intercept model; the number of subjects per group is:
 \[
-m = \frac{2(z_\alpha + z_Q)^2(\var(\alpha_i) + \var(\varepsilon_{ij}^*))^2(1-\var(\alpha_i)/\sigma^2)}{ns_x^2d^2}
+m = \frac{2(z_\alpha + z_Q)^2(\var(\alpha_i) + \var(\varepsilon_{ij}^*))(1-\var(\alpha_i)/\sigma^2)}{ns_x^2d^2}
 \]
 where $z_p$ is the $p$th standard normal quantile, $Q$ is $1-P$, $P$ is the specified power, and $s_x^2=n^{-1}\sum_j(t_{j}-\bar x)^2$. 
 
@@ -64,13 +64,13 @@ The formula for linear models provided by @liu is useful for testing $H_0: \math
 \[
 Y_{ij} = \x_{ij}'\mathbf{\psi} + \mathbf{z}_{ij}'\mathbf{\lambda} + \varepsilon_{ij}
 \]
-where $\mathbf{\varepsilon_i}\sim N(\mathbf{0},\sigma^2R)$ and the covariates for individual $i$, $\x_{i}=(\x_{i1}', \ldots, \x_{i1}')'_{n\times p}$ and $\mathbf{z}_{i}=(\mathbf{z}_{i1}', \ldots, \mathbf{z}_{i1}')'_{n\times q}$, arise from a known discrete distribution. For our placebo controlled longitudinal study, the fully specified model is of the form:
+where $\mathbf{\varepsilon_i}\sim N(\mathbf{0},\sigma^2R)$ and the covariates for individual $i$, $\x_{i}=(\x_{i1}', \ldots, \x_{in}')'_{n\times p}$ and $\mathbf{z}_{i}=(\mathbf{z}_{i1}', \ldots, \mathbf{z}_{in}')'_{n\times q}$, arise from a known discrete distribution. For our placebo controlled longitudinal study, the fully specified model is of the form:
 \[
 Y_{ij}=\beta_0 + \beta_1\{{\rm Group}_{i}=A\} + \beta_2t_{ij} + \beta_3t_{ij}\{{\rm Group}_{i}=A\}.
 \]
-That is, the parameter of interest for the interaction of treatment and time is $\psi = \beta_3$ and nuisance parameter is $\mathbf{\lambda} = (\beta_0,\beta_1,\beta_2)'$. The covariates are distributed as $\x_{i} = \ttt = (t_1, \ldots, t_n)'$ and $\mathbf{z}_j = [\mathbf{1}\, \mathbf{1}\, \ttt]_{n\times3}$ with probability 1/2 (Group A); and $\x_{i} = \mathbf{0}$ and $\mathbf{z}_j = [\mathbf{1}\, \mathbf{0}\, \ttt]_{n\times3}$ with probability 1/2 (Group B).
+That is, the parameter of interest for the interaction of treatment and time is $\psi = \beta_3$ and nuisance parameter is $\mathbf{\lambda} = (\beta_0,\beta_1,\beta_2)'$. The covariates are distributed as $\x_{i} = \ttt = (t_1, \ldots, t_n)'$ and $\mathbf{z}_i = [\mathbf{1}\, \mathbf{1}\, \ttt]_{n\times3}$ with probability 1/2 (Group A); and $\x_{i} = \mathbf{0}$ and $\mathbf{z}_i = [\mathbf{1}\, \mathbf{0}\, \ttt]_{n\times3}$ with probability 1/2 (Group B).
 
-The Liu and Liang's formula for linear models can be coded In R as:
+The Liu and Liang's formula for linear models can be coded in R as:
 
 ```{r echo=TRUE, results='hide'}
 library(longpower)
@@ -80,7 +80,7 @@ library(longpower)
 liu.liang.linear.power
 ```
 
-The parameters include `d`, the effect size (possibly vector); `u`, the list of covariate vectors or matrices associated with the parameter of interest; `v`, the respective list of covariate vectors or matrices associated with the nuisance parameter; `sigma2`, the error variance; `R`, the correlation structure; and `Pi` the proportion of covariates of each type (`u`, `v`, and `Pi` are expected to be the same length and sorted with respect to each other).
+The parameters include `delta`, the effect size (possibly vector); `u`, the list of covariate vectors or matrices associated with the parameter of interest; `v`, the respective list of covariate vectors or matrices associated with the nuisance parameter; `sigma2`, the error variance; `R`, the correlation structure; and `Pi` the proportion of covariates of each type (`u`, `v`, and `Pi` are expected to be the same length and sorted with respect to each other).
 
 For example, we can reproduce the table of sample sizes (per group) on page 29 of @diggle for the given exchangeable correlations with $\mathbf{t} = (0,2,5)'$, $\alpha=0.05$, power=0.80, and $d=0.5$ via the `diggle.linear.power()` function:
 
@@ -92,7 +92,7 @@ sigma2 = c(100, 200, 300)
 tab.diggle = outer(rho, sigma2, 
       Vectorize(function(rho, sigma2){
         ceiling(diggle.linear.power(
-          d=0.5,
+          delta=0.5,
           t=t,
           sigma2=sigma2,
           R=rho,
@@ -130,7 +130,7 @@ sig2.i <- 55
 sig2.s <- 24
 # residual var
 sig2.e <- 10
-# covariance of slope and intercep
+# covariance of slope and intercept
 cov.s.i <- 0.8*sqrt(sig2.i)*sqrt(sig2.s)
 
 cov.t <- function(t1, t2, sig2.i, sig2.s, cov.s.i){
@@ -292,5 +292,12 @@ Sigma1 <- ((t(u[[1]])%*%solve(R)%*%t -
 <!-- } -->
 <!-- sum(sim)/B -->
 <!-- ``` -->
+
+# Related vignettes
+
+`vignette("mmrm")` covers fitted `mmrm` models and last-visit endpoints,
+`vignette("effective-sd")` covers approximations scaled from a pilot standard
+error, and `vignette("power-curves")` shows power curves across all of these
+workflows, including native versus naive attrition adjustments.
 
 # References

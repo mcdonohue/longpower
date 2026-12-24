@@ -1,0 +1,488 @@
+---
+title: "Power curves: a visual map of longpower workflows"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Power curves: a visual map of longpower workflows}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
+                      fig.height = 4.8, dpi = 72)
+library(longpower)
+has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
+has_gee <- requireNamespace("gee", quietly = TRUE)
+```
+
+This vignette computes power curves from every major calculation in the
+package, using one synthetic design. It is a map of capabilities and
+assumptions, not a ranking. Curves are overlaid as estimates of the same
+calculation only when the estimand, mean model, baseline treatment,
+covariance, allocation, missingness, effect units, and tail approximation all
+match. Otherwise they are shown separately and labeled.
+
+Its central practical question is: **how much does it matter to replace a
+longitudinal information adjustment for monotone attrition with naive
+final-completer count deflation?**
+
+## Workflow inventory
+
+| Workflow | Inputs | Estimand (units) | Baseline | Monotone attrition | Sample size argument | Panel |
+|---|---|---|---|---|---|---|
+| `diggle.linear.power()` | marginal covariance `R`, times | slope difference (outcome/time) | separate arm intercepts | no | `n` per arm, equal allocation | 1, 2 |
+| `liu.liang.linear.power()` | covariate patterns `u`, `v`, covariance | general 1-df contrast; here slope difference | as coded in `v` | no (the direct interface could encode patterns; not used here) | total `N`, allocation `Pi` | 1 |
+| `edland.linear.power()` | random intercept/slope variances | slope difference | separate | yes, last-visit probabilities `p`, `p_2` | `n` group 1, `lambda` | 1-4 |
+| `hu.mackey.thomas.linear.power()` | random-coefficient variances, correlation | slope difference | common baseline mean | yes, common pattern `p` | `n` group 1, `lambda` | 2-4 |
+| `cprm.power()` | random intercept/slope variances | change from baseline to the last visit (outcome) | separate visit means | yes, `p`, `p_2` | `n` group 1, `lambda` | 2-4 |
+| `lmmpower()` default | variances or `R` | slope difference | separate | Edland and Hu methods only | `n` group 1 | 1 |
+| `lmmpower()` on `lmer`, `lme`, `gee`, `mmrm` fits | fitted pilot | slope difference | separate | Edland/Hu for `lmer`, `lme` only | `n` group 1 | 1 |
+| `power.mmrm()` (explicit or fitted `mmrm`) | correlation, SDs, retention | difference at the last visit (outcome) | separate visit means, no baseline adjustment unless modeled | yes, retention `ra`, `rb` | total `N`, `lambda` | 2-4 |
+| `power.mmrm.ar1()` | AR(1) correlation, times, retention | difference at the last visit | separate visit means | yes | total `N`, `lambda` | 2 |
+| `effective.sd()` + `power.effective.sd()` (raw, `lm`, `lmer`, `lme`, `gee`, `mmrm`) | SE of a pilot estimator, counts | the pilot estimator (its units) | as in the pilot analysis | embedded in the pilot SE only | `n` group 1; placebo pilots may change `lambda` | 1, 2, 5 |
+
+All calculations use the dominant-tail normal approximation for two-sided
+tests at `sig.level = 0.05` (power `0.025` at zero effect).
+
+## A common synthetic design
+
+Visits every three months for 18 months, with random intercept and slope
+variances from the package's ADAS-cog example. The target is a slope
+difference of 1.5 points per year. Under an explicitly linear treatment
+trajectory this corresponds to a difference of \(1.5 \times 1.5 = 2.25\)
+points at the last visit. That conversion aligns the clinical alternative; it
+does not make a slope test, a change-score test, and a last-visit comparison
+the same test.
+
+```{r design}
+t <- seq(0, 1.5, 0.25)
+J <- length(t)
+var_par <- list(sig2.i = 55, sig2.s = 24, sig2.e = 10,
+                cov.s.i = 0.8 * sqrt(55 * 24))
+marginal <- function(p) with(p, sig2.i + outer(t, t) * sig2.s +
+  outer(t, t, "+") * cov.s.i + diag(sig2.e, J))
+V <- marginal(var_par)
+delta_slope <- 1.5
+delta_last <- delta_slope * max(t)
+N_grid <- seq(40, 800, by = 10)
+```
+
+Every API is called with total randomized `N` converted to its own
+convention (balanced allocation): `n = N/2` for per-group arguments.
+
+```{r wrappers}
+curve <- function(f) vapply(N_grid, f, numeric(1))
+complete_p <- c(rep(0, J - 1), 1)
+pw <- list(
+  diggle = function(N) diggle.linear.power(n = N / 2, delta = delta_slope,
+    t = t, R = V)$power,
+  liuliang = function(N) liu.liang.linear.power(N = N, delta = delta_slope,
+    u = list(t, rep(0, J)), v = list(cbind(1, 1, t), cbind(1, 0, t)), R = V)$power,
+  lmmpower = function(N) with(var_par, lmmpower(n = N / 2, delta = delta_slope,
+    t = t, sig2.i = sig2.i, sig2.s = sig2.s, sig2.e = sig2.e,
+    cov.s.i = cov.s.i))$power,
+  edland = function(N, p = complete_p, par = var_par) with(par,
+    edland.linear.power(n = N / 2, delta = delta_slope, t = t,
+      sig2.int = sig2.i, sig.b0b1 = cov.s.i, sig2.s = sig2.s,
+      sig2.e = sig2.e, p = p))$power,
+  hu = function(N, p = complete_p, par = var_par) with(par,
+    hu.mackey.thomas.linear.power(n = N / 2, delta = delta_slope, t = t,
+      sig2.i = sig2.i, sig2.s = sig2.s, sig2.e = sig2.e,
+      cor.s.i = cov.s.i / sqrt(sig2.i * sig2.s), p = p))$power,
+  cprm = function(N, p = complete_p, par = var_par) with(par,
+    cprm.power(n = N / 2, delta = delta_last, t = t, sig2.int = sig2.i,
+      sig.b0b1 = cov.s.i, sig2.s = sig2.s, sig2.e = sig2.e, p = p))$power,
+  mmrm = function(N, r = rep(1, J), par = var_par) {
+    S <- marginal(par)
+    power.mmrm(N = N, Ra = cov2cor(S), ra = r, sigmaa = sqrt(S[J, J]),
+               delta = delta_last)$power
+  })
+```
+
+## 1. Aligned slope calculations with complete follow-up
+
+Diggle, Liu-Liang, Edland, and `lmmpower()` all compute the GLS variance of
+the slope difference for the same random-coefficient covariance with separate
+arm intercepts, so they should coincide. A placebo-only effective SD whose
+pilot SE equals the one-arm GLS slope SE for 100 participants reproduces them
+exactly, because the two-arm contrast is then the difference of two
+independent one-arm estimators.
+
+```{r panel1}
+X <- cbind(1, t)
+xi <- solve(t(X) %*% solve(V) %*% X)[2, 2]   # one-arm slope variance per participant
+esd_slope <- effective.sd(se = sqrt(xi / 100), pilot.n = 100, pilot = "placebo",
+                          count.basis = "analyzed", units = "points/year")
+aligned <- cbind(
+  Diggle = curve(pw$diggle), "Liu-Liang" = curve(pw$liuliang),
+  Edland = curve(pw$edland), lmmpower = curve(pw$lmmpower),
+  "effective SD (placebo)" = curve(function(N)
+    power.effective.sd(esd_slope, n = N / 2, delta = delta_slope)$power))
+signif(apply(aligned, 2, function(x) max(abs(x - aligned[, 1]))), 3)
+```
+
+The maximum absolute differences from Diggle are at rounding level, so the
+overlaid lines below are one curve, not missing workflows.
+
+```{r panel1-plot, fig.height=4}
+plot_curves <- function(curves, main, cols = seq_len(ncol(curves)),
+                        lty = seq_len(ncol(curves)), legend_pos = "bottomright") {
+  matplot(N_grid, curves, type = "l", lwd = 2, col = cols, lty = lty,
+          ylim = c(0, 1), xlab = "Total randomized N", ylab = "Power", main = main, cex.main = 0.95)
+  abline(h = c(0.8, 0.9), col = "grey70", lty = 3)
+  legend(legend_pos, colnames(curves), col = cols, lty = lty, lwd = 2,
+         bty = "n", cex = 0.8)
+}
+plot_curves(aligned, "Slope difference, complete follow-up (identical inputs)")
+```
+
+### Fitted pilot routes
+
+Next, simulate one synthetic placebo pilot of 100 participants from the same
+covariance and fit it several ways. Differences now come from **estimation**
+(different estimates of the same quantities, and robust versus model-based
+covariance), not from different algorithms.
+
+```{r pilot-fits}
+set.seed(20261223)
+m0 <- 100
+b <- function(n, S) matrix(rnorm(n * ncol(S)), n) %*% chol(S)
+y <- 10 + 4 * rep(t, m0) + as.vector(t(b(m0, V)))
+pilot <- data.frame(id = factor(rep(seq_len(m0), each = J)), time = rep(t, m0),
+                    visit = factor(rep(seq_len(J), m0)), y = y)
+fits <- list(lmer = lme4::lmer(y ~ time + (time | id), data = pilot),
+             lme = nlme::lme(y ~ time, random = ~ time | id, data = pilot))
+if (has_mmrm) fits$mmrm <- mmrm::mmrm(y ~ time + us(visit | id), data = pilot)
+if (has_gee) invisible(capture.output(fits$gee <- suppressMessages(gee::gee(y ~ time, id = id,
+  data = pilot, corstr = "exchangeable"))))
+fitted <- sapply(names(fits), function(k) curve(function(N)
+  lmmpower(fits[[k]], n = N / 2, delta = delta_slope, t = t,
+           parameter = "time")$power))
+colnames(fitted) <- paste("lmmpower:", colnames(fitted))
+esd_fitted <- sapply(names(fits), function(k) {
+  e <- effective.sd(fits[[k]], parameter = "time", pilot.n = m0,
+                    pilot = "placebo", count.basis = "analyzed")
+  curve(function(N) power.effective.sd(e, n = N / 2, delta = delta_slope)$power)
+})
+colnames(esd_fitted) <- paste("effective SD:", colnames(esd_fitted))
+fitted_all <- cbind(truth = aligned[, "Diggle"], fitted, esd_fitted)
+```
+
+```{r pilot-plot, fig.height=4.4}
+plot_curves(fitted_all, "Slope difference estimated from one synthetic pilot",
+            cols = c(1, seq_len(ncol(fitted)) + 1, seq_len(ncol(esd_fitted)) + 1),
+            lty = c(1, rep(2, ncol(fitted)), rep(3, ncol(esd_fitted))))
+```
+
+`lmmpower()` on `lmer`, `lme`, and `mmrm` fits and the effective SD from the
+same fits agree closely because the pilot has complete, balanced follow-up on
+the planned schedule. For `gee`, `lmmpower()` uses the exchangeable working
+covariance (misspecified here, since the true covariance has a random slope),
+while `effective.sd()` uses the robust sandwich SE of the slope, which remains
+valid under misspecification. That difference reflects the covariance
+estimator, not the power formula.
+
+## 2. Native versus naive attrition adjustment
+
+For target arm sizes \(n_1, n_2\) and final retention \(r_A, r_B\), naive
+deflation evaluates the complete-follow-up formula at \(n_{1,\mathrm{eff}} =
+r_A n_1\), \(n_{2,\mathrm{eff}} = r_B n_2\). With common retention \(r\), a
+complete-data requirement \(N_{\mathrm{complete}}\) becomes
+\(N_{\mathrm{complete}}/r\) randomized participants. This is a forecasting
+shortcut for the intended all-available-data analysis, not an instruction to
+discard partial follow-up.
+
+The native adjustments use the information in incomplete trajectories under
+monotone, missing-at-random dropout: last-visit probabilities
+\(p_j = r_j - r_{j+1}\) (`retention.to.pattern()`) for Edland, Hu, and CPRM,
+and retention vectors for `power.mmrm()`. Each pair below holds the method,
+covariance, effect, and tail convention fixed and changes only the attrition
+adjustment.
+
+```{r attrition-setup}
+r_final <- 0.7
+retention <- list(early = c(1, rep(r_final, J - 1)),
+                  gradual = seq(1, r_final, length.out = J),
+                  late = c(rep(1, J - 1), r_final))
+naive <- function(f, r) function(N) f(r * N)    # complete-data formula at r N
+native_pair <- function(method, r) {
+  f <- pw[[method]]
+  native <- if (method == "mmrm") function(N) f(N, r = r) else
+    function(N) f(N, p = retention.to.pattern(r))
+  cbind(native = curve(native), naive = curve(naive(f, min(r))))
+}
+```
+
+```{r attrition-plot, fig.height=7}
+# Gradual loss to final retention 0.7 in each panel
+op <- par(mfrow = c(2, 2), mar = c(4, 4, 2.5, 1))
+r <- retention$gradual
+for (m in c("edland", "hu", "cprm", "mmrm")) {
+  pair <- native_pair(m, r)
+  label <- c(edland = "Edland slope", hu = "Hu slope (common baseline)",
+             cprm = "CPRM change at last visit", mmrm = "MMRM last-visit difference")[m]
+  plot_curves(cbind(pair, "no attrition" = curve(pw[[m]])),
+              label, cols = c(2, 4, 1),
+              lty = c(1, 2, 3))
+}
+par(op)
+```
+
+For slope calculations without native attrition support, such as
+`diggle.linear.power()` or `lmmpower(method = "diggle")`, only naive deflation
+is available. Edland's method computes the same GLS slope information for the
+same model and separate intercepts, so it is the matched all-available-data
+benchmark:
+
+```{r diggle-naive}
+gap_diggle <- curve(naive(pw$diggle, r_final)) -
+  curve(function(N) pw$edland(N, p = retention.to.pattern(retention$gradual)))
+range(100 * gap_diggle)   # percentage points, naive Diggle minus native Edland
+```
+
+### AR(1) endpoint and fitted or effective-SD equivalents
+
+`power.mmrm.ar1()` is the AR(1) special case of `power.mmrm()`. The two are
+compared here with \(\rho = 0.8\) between adjacent visits:
+
+```{r ar1}
+ar1 <- function(N, r) power.mmrm.ar1(N = N, rho = 0.8, ra = r, sigmaa = 7,
+                                     times = seq_len(J), delta = delta_last)$power
+general <- function(N, r) power.mmrm(N = N, Ra = 0.8^abs(outer(1:J, 1:J, "-")),
+                                     ra = r, sigmaa = 7, delta = delta_last)$power
+r <- retention$gradual
+c(max_ar1_vs_general = max(abs(curve(function(N) ar1(N, r)) -
+                               curve(function(N) general(N, r)))),
+  max_native_minus_naive_pp = 100 * max(curve(function(N) ar1(N, r)) -
+                                        curve(function(N) ar1(r_final * N, rep(1, J)))))
+```
+
+An effective SD calibrated from an attrited two-arm pilot, on the randomized
+basis, already contains the pilot's loss pattern and projects at randomized
+`N` directly. Its naive comparator must come from a complete-data pilot,
+evaluated at completer counts. To isolate the attrition approximation from
+pilot estimation error, the pilot SEs below are set to their exact
+information-based values for a 100-per-arm pilot.
+
+```{r esd-attrition}
+S <- marginal(var_par)
+phi <- function(r) power.mmrm(N = 1, Ra = cov2cor(S), ra = r, sigmaa = 1,
+                              delta = 1)$phi1
+pilot_se <- function(r) sqrt(S[J, J] * phi(r) * (1 / 100 + 1 / 100))
+esd_attrited <- effective.sd(se = pilot_se(retention$gradual), pilot.n = c(100, 100),
+                             pilot = "two.arm", count.basis = "randomized")
+esd_complete <- effective.sd(se = pilot_se(rep(1, J)), pilot.n = c(100, 100),
+                             pilot = "two.arm", count.basis = "randomized")
+esd <- cbind(
+  "attrited pilot, randomized N" = curve(function(N)
+    power.effective.sd(esd_attrited, n = N / 2, delta = delta_last)$power),
+  "complete pilot, completer N" = curve(function(N)
+    power.effective.sd(esd_complete, n = r_final * N / 2, delta = delta_last)$power))
+mm <- native_pair("mmrm", retention$gradual)
+c(max_vs_native = max(abs(esd[, 1] - mm[, "native"])),
+  max_vs_naive = max(abs(esd[, 2] - mm[, "naive"])))
+```
+
+Both match their MMRM counterparts to rounding error. Deflating the attrited
+pilot's projection again would count the loss twice.
+
+## 3. Different analyses of the same clinical alternative
+
+These calculations answer different questions about the same linear
+trajectory: a slope difference with separate arm intercepts (Edland),
+a slope difference with a common baseline mean (Hu), change from baseline to
+the last visit (CPRM), and the last-visit difference without baseline
+adjustment (MMRM). Their curves should not coincide.
+
+```{r analyses, fig.height=4.4}
+analyses <- function(p, r) cbind(
+  "slope, separate baselines (Edland)" = curve(function(N) pw$edland(N, p = p)),
+  "slope, common baseline (Hu)" = curve(function(N) pw$hu(N, p = p)),
+  "change to last visit (CPRM)" = curve(function(N) pw$cprm(N, p = p)),
+  "last-visit difference (MMRM)" = curve(function(N) pw$mmrm(N, r = r)))
+op <- par(mfrow = c(1, 2), mar = c(4, 4, 2.5, 1))
+plot_curves(analyses(complete_p, rep(1, J)), "Complete follow-up")
+plot_curves(analyses(retention.to.pattern(retention$gradual), retention$gradual),
+            "Gradual attrition to 0.7")
+par(op)
+```
+
+The common-baseline slope test needs the fewest participants because it
+borrows the baseline mean across arms. The last-visit comparison without
+baseline adjustment needs the most here, because the large random-intercept
+variance is not removed. These differences come from the analyses, not from
+the attrition adjustment.
+
+## 4. How large is the native-versus-naive gap?
+
+The table reports, for the main scenario (final retention 0.7, gradual
+loss), the randomized `N` needed for 80% and 90% power by each attrition
+method, with rounded enrollment (each arm rounded up), the relative
+enrollment difference \(100(N_{\mathrm{naive}}/N_{\mathrm{native}} - 1)\),
+and the power gap (naive minus native, percentage points) at the native
+80%-power sample size.
+
+```{r required}
+solve_n <- function(method, power, p, r) {
+  base <- list(power = power)
+  switch(method,
+    edland = with(var_par, edland.linear.power(delta = delta_slope, t = t,
+      sig2.int = sig2.i, sig.b0b1 = cov.s.i, sig2.s = sig2.s, sig2.e = sig2.e,
+      p = p, power = power))$N,
+    hu = with(var_par, hu.mackey.thomas.linear.power(delta = delta_slope, t = t,
+      sig2.i = sig2.i, sig2.s = sig2.s, sig2.e = sig2.e,
+      cor.s.i = cov.s.i / sqrt(sig2.i * sig2.s), p = p, power = power))$N,
+    cprm = with(var_par, cprm.power(delta = delta_last, t = t, sig2.int = sig2.i,
+      sig.b0b1 = cov.s.i, sig2.s = sig2.s, sig2.e = sig2.e, p = p,
+      power = power))$N,
+    mmrm = power.mmrm(Ra = cov2cor(V), ra = r, sigmaa = sqrt(V[J, J]),
+      delta = delta_last, power = power)$N)
+}
+required <- function(method, r, par = var_par) {
+  old <- var_par; var_par <<- par; V <<- marginal(par)
+  on.exit({var_par <<- old; V <<- marginal(old)})
+  out <- sapply(c(0.8, 0.9), function(pow) {
+    native <- solve_n(method, pow, retention.to.pattern(r), r)
+    naive <- solve_n(method, pow, complete_p, rep(1, J)) / min(r)
+    c(native = native, naive = naive)
+  })
+  colnames(out) <- c("80%", "90%")
+  out
+}
+enrolled <- function(N) 2 * ceiling(N / 2)
+methods <- c(edland = "Edland slope", hu = "Hu slope", cprm = "CPRM change",
+             mmrm = "MMRM last visit")
+tab <- do.call(rbind, lapply(names(methods), function(m) {
+  req <- required(m, retention$gradual)
+  N80 <- req[, "80%"]
+  f <- pw[[m]]
+  native_power <- if (m == "mmrm") f(N80["native"], r = retention$gradual) else
+    f(N80["native"], p = retention.to.pattern(retention$gradual))
+  data.frame(method = methods[[m]],
+    N80_native = round(req["native", "80%"], 1), N80_naive = round(req["naive", "80%"], 1),
+    enrolled80_native = enrolled(req["native", "80%"]),
+    enrolled80_naive = enrolled(req["naive", "80%"]),
+    N90_native = round(req["native", "90%"], 1), N90_naive = round(req["naive", "90%"], 1),
+    rel_diff_pct = round(100 * (req["naive", "80%"] / req["native", "80%"] - 1), 1),
+    abs_diff = round(req["naive", "80%"] - req["native", "80%"], 1),
+    power_gap_pp = round(100 * (f(r_final * N80["native"]) - native_power), 1))
+}))
+tab
+```
+
+The scenario grid below varies final retention (1.0, 0.9, 0.8, 0.7, and a
+stress case of 0.5), the timing of loss (early, gradual, late), and the
+information available from incomplete trajectories. "Moderate" is the
+ADAS-cog example. "High intercept" has a larger random-intercept variance
+(stronger within-person correlation). "Covariate-adjusted" reduces the
+intercept variance to mimic adjustment for a strong baseline covariate,
+keeping everything else and the clinical effect fixed.
+
+```{r grid}
+settings <- list(
+  moderate = var_par,
+  "high intercept" = modifyList(var_par, list(sig2.i = 200,
+                                              cov.s.i = 0.8 * sqrt(200 * 24))),
+  "covariate-adjusted" = modifyList(var_par, list(sig2.i = 15,
+                                                  cov.s.i = 0.8 * sqrt(15 * 24))))
+r_levels <- c(1, 0.9, 0.8, 0.7, 0.5)
+pattern <- function(rf, timing) switch(timing,
+  early = c(1, rep(rf, J - 1)), gradual = seq(1, rf, length.out = J),
+  late = c(rep(1, J - 1), rf))
+grid <- expand.grid(method = names(methods), setting = names(settings),
+                    timing = c("early", "gradual", "late"), r = r_levels,
+                    stringsAsFactors = FALSE)
+grid$rel_diff_pct <- mapply(function(m, s, timing, rf) {
+  req <- required(m, pattern(rf, timing), settings[[s]])
+  100 * (req["naive", "80%"] / req["native", "80%"] - 1)
+}, grid$method, grid$setting, grid$timing, grid$r)
+```
+
+```{r grid-plot, fig.height=7.5}
+op <- par(mfrow = c(3, 4), mar = c(3.5, 3.5, 2, 0.5), mgp = c(2.2, 0.7, 0))
+cols <- c(early = 2, gradual = 1, late = 4)
+ylim <- range(0, grid$rel_diff_pct)
+for (s in names(settings)) for (m in names(methods)) {
+  plot(NA, xlim = rev(range(r_levels)), ylim = ylim, xlab = "Final retention",
+       ylab = "Naive vs native N (%)", main = paste(methods[[m]], "-", s),
+       cex.main = 0.8)
+  abline(h = c(0, 5), col = "grey80", lty = c(1, 3))
+  for (timing in names(cols)) {
+    d <- grid[grid$method == m & grid$setting == s & grid$timing == timing, ]
+    lines(d$r, d$rel_diff_pct, col = cols[timing], lwd = 2, type = "b", pch = 16,
+          cex = 0.6)
+  }
+  if (s == names(settings)[1] && m == names(methods)[1])
+    legend("topleft", names(cols), col = cols, lwd = 2, bty = "n", cex = 0.8)
+}
+par(op)
+```
+
+```{r grid-table}
+wide <- reshape(grid[grid$r %in% c(0.8, 0.7, 0.5), ], direction = "wide",
+                idvar = c("method", "setting", "r"), timevar = "timing")
+wide$method <- methods[wide$method]
+wide[, -(1:3)] <- round(wide[, -(1:3)], 1)
+wide[order(wide$method, wide$setting, -wide$r), ]
+```
+
+**Reading the results.** The dotted 5% line is a descriptive reference, not a
+standard. Every gap is nonnegative: naive deflation never asks for fewer
+participants, because it discards the information in incomplete follow-up.
+In this design:
+
+- The gap is zero without attrition and grows as retention falls. At final
+  retention 0.9 the largest gap across all methods, settings, and timings is
+  `r round(max(grid$rel_diff_pct[grid$r == 0.9]), 1)`%; at 0.7 it is
+  `r round(max(grid$rel_diff_pct[grid$r == 0.7]), 1)`%.
+- **Timing matters as much as final retention.** Late loss gives the largest
+  gaps, because those dropouts have nearly complete trajectories that naive
+  deflation throws away. Early loss, right after baseline, gives the smallest,
+  because those dropouts contribute only a baseline value.
+- **What a baseline-only participant is worth depends on the analysis.** With
+  a common baseline mean (Hu), it informs only the shared intercept, which
+  cancels from the slope difference, so the early-loss gap is exactly zero
+  (confirmed against a direct GLS calculation). With separate intercepts
+  (Edland, CPRM) it helps a little. For the last-visit MMRM difference, without
+  baseline adjustment, it helps through the baseline-to-last-visit
+  correlation, so early-loss gaps are larger there.
+- **Dependence.** A larger random-intercept variance (stronger within-person
+  correlation) widens the early-loss gaps, and removing intercept variance, as
+  a strong baseline covariate would, narrows them. Late-loss gaps barely
+  change across these settings.
+
+Naive deflation is therefore a reasonable shortcut when loss is early, or
+retention is high, and especially for common-baseline slope analyses. It
+substantially overstates the required sample size when loss is gradual or
+late and retention is 0.8 or lower. The native adjustments are
+information-based calculations that assume monotone missing-at-random dropout
+and a correctly specified covariance, analyzed with all available data. They
+are references under those assumptions, not guaranteed empirical power.
+
+## 5. Pilot precision sensitivity
+
+An effective SD is only as good as the pilot SE. Placebo-only pilots allow a
+changed allocation under the common-precision assumption; two-arm pilots do
+not, so their allocation-2 curve is not drawn.
+
+```{r sensitivity, fig.height=4.4}
+scales <- c("SE x 0.8" = 0.8, "pilot SE" = 1, "SE x 1.25" = 1.25)
+sens <- sapply(scales, function(k) {
+  e <- effective.sd(se = k * sqrt(xi / 100), pilot.n = 100, pilot = "placebo",
+                    count.basis = "analyzed")
+  curve(function(N) power.effective.sd(e, n = N / 2, delta = delta_slope)$power)
+})
+e2 <- effective.sd(se = sqrt(xi * 2 / 100), pilot.n = c(100, 100),
+                   pilot = "two.arm", count.basis = "analyzed")
+alloc2 <- curve(function(N) power.effective.sd(esd_slope, n = 2 * N / 3,
+                                               delta = delta_slope, lambda = 2)$power)
+plot_curves(cbind(sens, "placebo, lambda = 2" = alloc2,
+                  "two-arm pilot, lambda = 1" = curve(function(N)
+                    power.effective.sd(e2, n = N / 2, delta = delta_slope)$power)),
+            "Effective-SD sensitivity scenarios (not confidence bands)",
+            cols = c(4, 1, 2, 3, 6), lty = c(2, 1, 2, 4, 3))
+```
+
+```{r two-arm-reallocation, error=TRUE}
+power.effective.sd(e2, n = 200, delta = delta_slope, lambda = 2)
+```

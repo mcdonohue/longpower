@@ -18,7 +18,7 @@ power.longtest <- function(object){
 #' 
 #' @param x Object of class \code{"power.longtest"}.
 #' @param \dots further arguments to be passed to or from methods.
-#' @return none
+#' @return \code{x}, invisibly.
 #' @seealso \code{\link{liu.liang.linear.power}},
 #' \code{\link{diggle.linear.power}}, \code{\link{lmmpower}},
 #' @keywords longtest
@@ -27,6 +27,7 @@ power.longtest <- function(object){
 print.power.longtest <- function(x, ...)
 {
   cat("\n    ", x$method, "\n\n")
+  result <- x
   note <- x$note
   R <- x$R
   x[c("method","note","R")] <- NULL
@@ -42,5 +43,5 @@ print.power.longtest <- function(x, ...)
     print(R)
     cat("\n")
   }
-  invisible(x)
+  invisible(result)
 }

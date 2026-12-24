@@ -25,13 +25,17 @@
 #' @name cprm.power
 #' @param n sample size, group 1
 #' @param lambda allocation ratio (sample size group 1 divided by sample size group 2)
-#' @param delta group difference in fixed effect slopes
+#' @param delta group difference in mean change at the last visit (in outcome units)
 #' @param t the observation times
 #' @param sig2.s variance of random slopes, group 1
 #' @param sig2.s_2 variance of random slopes, group 2 (defaults to `sig2.s`)
-#' @param sig2.int variance of random intercepts, group 1
+#' @param sig2.int variance of random intercepts, group 1. Required when
+#' `p` or `p_2` specifies dropout; with complete follow-up it does not affect
+#' the result and is taken as 0 if omitted.
 #' @param sig2.int_2 variance of random intercepts, group 2 (defaults to `sig2.int`)
-#' @param sig.b0b1 covariance of random slopes and intercepts,group 1
+#' @param sig.b0b1 covariance of random slopes and intercepts, group 1. Required
+#' when `p` or `p_2` specifies dropout; taken as 0 if omitted with complete
+#' follow-up.
 #' @param sig.b0b1_2 covariance of random slopes and intercepts, group 2 (defaults to `sig.b0b1`)
 #' @param sig2.e residual variance, group 1
 #' @param sig2.e_2 residual variance, group 2 (defaults to `sig2.e`)
@@ -41,10 +45,11 @@
 #' @param power power
 #' @param alternative one- or two-sided test
 #' @param tol	not used (no root finding used in this implementation).
-#' @return One of the number of subject required per arm, the `power`, or detectable effect size 
+#' @return One of the number of subjects required per arm, the `power`, or detectable effect size
 #' given `sig.level` and the other parameter estimates.
 #' @author Steven D. Edland, Yu Zhao
-#' @seealso [`lmmpower`], [`diggle.linear.power`], [`liu.liang.linear.power`], [`edland.linear.power`], [`hu.mackey.thomas.linear.power`]
+#' @seealso [`lmmpower`], [`diggle.linear.power`], [`liu.liang.linear.power`], [`edland.linear.power`], [`hu.mackey.thomas.linear.power`],
+#' [`retention.to.pattern`] to convert visit retention to `p`
 #' @references Zhao Y, Edland SD. The chronic progressive repeated measures (CPRM) model for longitudinal data. 
 #'  \emph{In process.}
 #' @keywords power sample size mixed effects random effects
@@ -60,7 +65,7 @@
 #' @export cprm.power
 #' 
 cprm.power <- function(n = NULL, delta = NULL, power = NULL, t = NULL, lambda = 1,
-                       sig2.int   = 0,    sig2.s   = NULL, sig.b0b1   = 0,    sig2.e   = NULL, 
+                       sig2.int   = NULL,    sig2.s   = NULL, sig.b0b1   = NULL,    sig2.e   = NULL, 
                        sig2.int_2 = NULL, sig2.s_2 = NULL, sig.b0b1_2 = NULL, sig2.e_2 = NULL, 
                        sig.level=0.05, p=NULL ,p_2=NULL,
                        alternative = c("two.sided", "one.sided"), tol=NULL) {
@@ -73,6 +78,10 @@ cprm.power <- function(n = NULL, delta = NULL, power = NULL, t = NULL, lambda = 
   if (is.null(sig2.s) | is.null(sig2.e)) 
     stop("input values are required for each of sig2.s and sig2.e")
   
+  if (!is.numeric(t) || length(t) < 2L || any(!is.finite(t)) ||
+      any(diff(t) <= 0)) stop("'t' must contain at least two increasing finite times")
+  if (!is.numeric(lambda) || length(lambda) != 1L || !is.finite(lambda) || lambda <= 0)
+    stop("'lambda' must be a positive finite allocation ratio")
   if (is.null(p)) p=rep(c(0,1),c(length(t)-1,1))
   if (is.null(p_2)) p_2=p
   
@@ -84,11 +93,18 @@ cprm.power <- function(n = NULL, delta = NULL, power = NULL, t = NULL, lambda = 
   if (length(t) != length(p) | length(p) != length(p_2))
     stop("t, p, and p_2 must be the same length")
   
-  if (sum(p) != 1 | sum(p_2) != 1)
-    stop("p and p_2 must sum to 1")
+  valid.p <- function(x) is.numeric(x) && all(is.finite(x)) &&
+    all(x >= 0 & x <= 1) && abs(sum(x) - 1) < 1e-8
+  if (!valid.p(p) || !valid.p(p_2))
+    stop("p and p_2 must contain nonnegative probabilities summing to 1")
   
   if ( (p[length(p)] !=1 | p_2[length(p)] !=1) & (is.null(sig2.int) | is.null(sig.b0b1)) ) 
     stop("input values are required for each of sig2.int and sig.b0b1 when study subject attrition is specified using p or p_2")
+  # With complete follow-up the change-score variance does not depend on these terms.
+  if (is.null(sig2.int)) sig2.int <- 0
+  if (is.null(sig.b0b1)) sig.b0b1 <- 0
+  if (is.null(sig2.int_2)) sig2.int_2 <- sig2.int
+  if (is.null(sig.b0b1_2)) sig.b0b1_2 <- sig.b0b1
   
   alternative <- match.arg(alternative, c("two.sided", 
                                           "one.sided"))
@@ -104,15 +120,16 @@ cprm.power <- function(n = NULL, delta = NULL, power = NULL, t = NULL, lambda = 
     V=matrix(rep(NA,length(t)^2),ncol=length(t))
     for(i in 1:length(t)){
       for(j in 1:length(t)){
-        V[i,j]=sig2.int+(t[i]+t[j])*sig.b0b1+t[i]*t[j]*sig2.s 
+        V[i,j]=sig2.b0+(t[i]+t[j])*sig.b0b1+t[i]*t[j]*sig2.b1
       }}
     diag(V) = diag(V)+sig2.e
     
     term=0
     k.max=length(t)
-    for(k in 2:k.max){
-      V.k=V[1:k,1:k]
-      X.k=X[1:k,]
+    for(k in seq_len(k.max)){
+      if (p[k] == 0) next
+      V.k=V[1:k,1:k,drop=FALSE]
+      X.k=X[1:k,,drop=FALSE]
       term=term + p[k]*t(X.k)%*%solve(V.k)%*%X.k
     } 
     solve(term)[length(t),length(t)]
@@ -121,23 +138,15 @@ cprm.power <- function(n = NULL, delta = NULL, power = NULL, t = NULL, lambda = 
   term2=getTerm(t,ind_X,sig2.int_2,sig.b0b1_2,sig2.s_2,sig2.e_2,p_2)
   
   
-  if (!is.null(n)) 
-    n_2 = n/lambda
-  
   if (is.null(sig.level) | is.null(sig2.s) | is.null(sig2.e)) 
     stop("solving for sig.level, sig2.s, or sig2.e is no longer supported")
-  else if (is.null(power)) {
-    power = pnorm(sqrt(n*delta^2/(term1+term2*lambda))+qnorm(ifelse(alternative == "two.sided", sig.level/2, sig.level)))
-  } 
-  else if (is.null(delta)) {
-    delta = sqrt((qnorm(ifelse(alternative == "two.sided", sig.level/2, sig.level))+qnorm(1-power))^2*(term1+term2*lambda)/n)
-  } 
-  else if (is.null(n)) {
-    n = (qnorm(ifelse(alternative == "two.sided", sig.level/2, sig.level))+qnorm(1-power))^2*(term1+term2*lambda)/delta^2
-    n_2 = n/lambda
-  }
-  else # (Shouldn't happen)
-    stop("internal error", domain = NA)
+  # Analytic inversion of the dominant-tail normal approximation; n is group 1.
+  calculated <- .longpower_normal(n, delta, power, sig.level,
+                                  term1 + lambda * term2, alternative)
+  n <- calculated$n
+  n_2 <- n / lambda
+  if (is.null(delta)) delta <- calculated$delta
+  power <- calculated$power
   
   METHOD <- "Zhao and Edland, in process"
   structure(list(N = n + n_2, n = c(n, n_2), delta = delta, 

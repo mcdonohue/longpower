@@ -1,15 +1,17 @@
 Package: longpower
 Type: Package
 Title: Sample Size Calculations for Longitudinal Data
-Version: 1.0.28
+Version: 1.1.0
 Authors@R: c(
   person(c("Michael", "C."), "Donohue", email = "mdonohue@usc.edu", role = c("aut", "cre")),
   person(c("Steve", "D."), "Edland", email = "sedland@health.ucsd.edu", role = "ctb"),
   person("Nan", "Hu", email = "hu.nan@gene.com", role = "ctb"),
   person("Mark", "Colley", role = "ctb"))
 Description: Compute power and sample size for linear models of longitudinal
-    data. Supported models include mixed-effects models and models fit by
-    generalized least squares and generalized estimating equations. The package
+    data. Supported models include mixed-effects models, marginal repeated
+    measures models fit with 'mmrm', and models fit by generalized least squares
+    and generalized estimating equations, and
+    approximations scaled from the standard error of a pilot estimator. The package
     is described in Iddi and Donohue (2022) <DOI:10.32614/RJ-2022-022>. Relevant
     formulas are derived by Liu and Liang (1997) <DOI:10.2307/2533554>, 
     Diggle et al (2002) <ISBN:9780199676750>, and Lu, Luo, and Chen (2008)
@@ -25,12 +27,17 @@ Suggests:
     gee,
     testthat,
     knitr,
-    rmarkdown
+    rmarkdown,
+    mmrm (>= 0.3.15),
+    emmeans
 LazyLoad: yes
 VignetteBuilder: knitr
 URL: https://github.com/mcdonohue/longpower
 Collate:
     'longpower-package.R'
+    'normal_power.R'
+    'effective_sd.R'
+    'mmrm.R'
     'cprm.power.R'
     'diggle.linear.power.R'
     'edland.linear.power.R'
@@ -40,4 +47,4 @@ Collate:
     'power_mmrm.R'
     'print.power.longtest.R'
 Encoding: UTF-8
-RoxygenNote: 7.3.1
+Config/roxygen2/version: 8.1.2

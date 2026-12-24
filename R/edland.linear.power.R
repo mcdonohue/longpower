@@ -41,10 +41,10 @@
 #' specified, `edland.linear.power` requires specification of these parameters.
 #' (These are part of the standard output of lmer and other software fitting 
 #' REML models.)  These parameters are specified by `sig2.int` and `sig.b0b1` (group 1), 
-#' and `sig2.int_2` and `sigb0b1_2` (group 2).  
+#' and `sig2.int_2` and `sig.b0b1_2` (group 2).
 #' * different variance parameters across groups is accommodated by the variance
-#' arguments `sig2.int_2`, `sig.b0b1_2`, `sig2.s`_2 and `sig2.e_2`, analogous to the
-#' the corresponding arguments within group 1.  These values default to
+#' arguments `sig2.int_2`, `sig.b0b1_2`, `sig2.s_2` and `sig2.e_2`, analogous to
+#' the corresponding arguments within group 1.  These values default
 #' to the corresponding group 1 variables (equal variance across groups).
 #' * The parameter `t` is the design vector. For example, a one year trial with
 #' observations every three months would specify `t = c(0, .25, .5, .75, 1)`.
@@ -57,9 +57,13 @@
 #' @param t the observation times
 #' @param sig2.s variance of random slopes, group 1
 #' @param sig2.s_2 variance of random slopes, group 2 (defaults to `sig2.s`)
-#' @param sig2.int variance of random intercepts, group 1
+#' @param sig2.int variance of random intercepts, group 1. Required when
+#' `p` or `p_2` specifies dropout; with complete follow-up it does not affect
+#' the result and is taken as 0 if omitted.
 #' @param sig2.int_2 variance of random intercepts, group 2 (defaults to `sig2.int`)
-#' @param sig.b0b1 covariance of random slopes and intercepts,group 1
+#' @param sig.b0b1 covariance of random slopes and intercepts, group 1. Required
+#' when `p` or `p_2` specifies dropout; taken as 0 if omitted with complete
+#' follow-up.
 #' @param sig.b0b1_2 covariance of random slopes and intercepts, group 2 (defaults to `sig.b0b1`)
 #' @param sig2.e residual variance, group 1
 #' @param sig2.e_2 residual variance, group 2 (defaults to `sig2.e`)
@@ -69,12 +73,13 @@
 #' @param power power
 #' @param alternative one- or two-sided test
 #' @param tol	not used (no root finding used in this implementation).
-#' @return One of the number of subject required per arm, the `power`, or detectable effect size 
+#' @return One of the number of subjects required per arm, the `power`, or detectable effect size
 #' given `sig.level` and the other parameter estimates.
 #' @author Michael C. Donohue, Steven D. Edland
-#' @seealso [`lmmpower`], [`diggle.linear.power`], [`liu.liang.linear.power`], [`hu.mackey.thomas.linear.power`]
-#' @references Ard and Edland, S.D. (2011) Power calculations for clinical trials in Alzheimer's disease.
-#'  \emph{Journal of Alzheimer's Disease.} 21:369-377. 
+#' @seealso [`lmmpower`], [`diggle.linear.power`], [`liu.liang.linear.power`], [`hu.mackey.thomas.linear.power`],
+#' [`retention.to.pattern`] to convert visit retention to `p`
+#' @references Ard, M.C. and Edland, S.D. (2011) Power calculations for clinical trials in Alzheimer's disease.
+#'  \emph{Journal of Alzheimer's Disease.} 26 Suppl 3:369-377.
 #' @keywords power sample size mixed effects random effects
 #' @examples
 #' 
@@ -87,7 +92,7 @@
 #' 
 #' @export edland.linear.power
 edland.linear.power<-function(n = NULL, delta = NULL, power = NULL, t = NULL, lambda = 1,
-  sig2.int   = 0,    sig2.s   = NULL, sig.b0b1   = 0,    sig2.e   = NULL, 
+  sig2.int   = NULL,    sig2.s   = NULL, sig.b0b1   = NULL,    sig2.e   = NULL, 
   sig2.int_2 = NULL, sig2.s_2 = NULL, sig.b0b1_2 = NULL, sig2.e_2 = NULL, 
   sig.level=0.05, p=NULL ,p_2=NULL,
   alternative = c("two.sided", "one.sided"), tol=NULL)
@@ -103,17 +108,26 @@ edland.linear.power<-function(n = NULL, delta = NULL, power = NULL, t = NULL, la
   if (is.null(sig2.s) | is.null(sig2.e)) 
     stop("input values are required for each of sig2.s and sig2.e")
   
+  if (!is.numeric(t) || length(t) < 2L || any(!is.finite(t)) ||
+      any(diff(t) <= 0)) stop("'t' must contain at least two increasing finite times")
+  if (!is.numeric(lambda) || length(lambda) != 1L || !is.finite(lambda) || lambda <= 0)
+    stop("'lambda' must be a positive finite allocation ratio")
   if (is.null(p)) p=rep(c(0,1),c(length(t)-1,1))
   if (is.null(p_2)) p_2=p
   
   if (length(t) != length(p) | length(p) != length(p_2))
     stop("t, p, and p_2 must be the same length")
   
-  if (sum(p) != 1 | sum(p_2) != 1)
-    stop("p and p_2 must sum to 1")
+  valid.p <- function(x) is.numeric(x) && all(is.finite(x)) &&
+    all(x >= 0 & x <= 1) && abs(sum(x) - 1) < 1e-8
+  if (!valid.p(p) || !valid.p(p_2))
+    stop("p and p_2 must contain nonnegative probabilities summing to 1")
   
   if ( (p[length(p)] !=1 | p_2[length(p)] !=1) & (is.null(sig2.int) | is.null(sig.b0b1)) ) 
     stop("input values are required for each of sig2.int and sig.b0b1 when study subject attrition is specified using p or p_2")
+  # With complete follow-up the slope variance does not depend on these terms.
+  if (is.null(sig2.int)) sig2.int <- 0
+  if (is.null(sig.b0b1)) sig.b0b1 <- 0
   
   alternative <- match.arg(alternative,c('two.sided','one.sided')) #defaults to 'two.sided'
   
@@ -137,9 +151,10 @@ edland.linear.power<-function(n = NULL, delta = NULL, power = NULL, t = NULL, la
     term=0
     X=cbind(1,t)
     k.max=length(t)
-    for(k in 2:k.max){
-      V.k=V[1:k,1:k]
-      X.k=X[1:k,]
+    for(k in seq_len(k.max)){
+      if (p[k] == 0) next
+      V.k=V[1:k,1:k,drop=FALSE]
+      X.k=X[1:k,,drop=FALSE]
       term=term + p[k]*t(X.k)%*%solve(V.k)%*%X.k
     }
     
@@ -149,31 +164,15 @@ edland.linear.power<-function(n = NULL, delta = NULL, power = NULL, t = NULL, la
   
   term1=getTerm(sig2.int  ,sig.b0b1  ,sig2.s  ,sig2.e  ,p)
   term2=getTerm(sig2.int_2,sig.b0b1_2,sig2.s_2,sig2.e_2,p_2)
-  if(!is.null(n)) n_2=n/lambda
-  
-  n.body <- quote({
-    (qnorm(ifelse(alternative=="two.sided", sig.level/2, sig.level)) + 
-        qnorm(1-power))^2 * (term1+lambda*term2) / delta^2
-  })
-  
-  
   if (is.null(sig.level) | is.null(sig2.s) | is.null(sig2.e))
     stop("solving for sig.level, sig2.s, or sig2.e is no longer supported")
-  
-  else if(is.null(n)){
-    n   <- eval(n.body)
-    n_2 <- n/lambda
-  }
-  
-  else if (is.null(power))
-    power <- pnorm(sqrt(n*delta^2/(term1+term2*lambda))+qnorm(ifelse(alternative=="two.sided", sig.level/2, sig.level)))
-  
-  else if (is.null(delta))
-    delta <- sqrt((qnorm(ifelse(alternative=="two.sided", sig.level/2, sig.level)) +
-        qnorm(1-power))^2 * (term1+term2*lambda)/n)
-  
-  else # (Shouldn't happen)
-    stop("internal error", domain = NA)
+  # Analytic inversion of the dominant-tail normal approximation; n is group 1.
+  calculated <- .longpower_normal(n, delta, power, sig.level,
+                                  term1 + lambda * term2, alternative)
+  n <- calculated$n
+  n_2 <- n / lambda
+  if (is.null(delta)) delta <- calculated$delta
+  power <- calculated$power
   
   METHOD <- "Zhao and Edland, in process"
   structure(list(N = n+n_2, n = c(n, n_2), delta = delta, t=t, p=p, p_2=p_2,

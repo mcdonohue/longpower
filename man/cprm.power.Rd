@@ -10,9 +10,9 @@ cprm.power(
   power = NULL,
   t = NULL,
   lambda = 1,
-  sig2.int = 0,
+  sig2.int = NULL,
   sig2.s = NULL,
-  sig.b0b1 = 0,
+  sig.b0b1 = NULL,
   sig2.e = NULL,
   sig2.int_2 = NULL,
   sig2.s_2 = NULL,
@@ -28,7 +28,7 @@ cprm.power(
 \arguments{
 \item{n}{sample size, group 1}
 
-\item{delta}{group difference in fixed effect slopes}
+\item{delta}{group difference in mean change at the last visit (in outcome units)}
 
 \item{power}{power}
 
@@ -36,11 +36,15 @@ cprm.power(
 
 \item{lambda}{allocation ratio (sample size group 1 divided by sample size group 2)}
 
-\item{sig2.int}{variance of random intercepts, group 1}
+\item{sig2.int}{variance of random intercepts, group 1. Required when
+\code{p} or \code{p_2} specifies dropout; with complete follow-up it does not affect
+the result and is taken as 0 if omitted.}
 
 \item{sig2.s}{variance of random slopes, group 1}
 
-\item{sig.b0b1}{covariance of random slopes and intercepts,group 1}
+\item{sig.b0b1}{covariance of random slopes and intercepts, group 1. Required
+when \code{p} or \code{p_2} specifies dropout; taken as 0 if omitted with complete
+follow-up.}
 
 \item{sig2.e}{residual variance, group 1}
 
@@ -63,7 +67,7 @@ cprm.power(
 \item{tol}{not used (no root finding used in this implementation).}
 }
 \value{
-One of the number of subject required per arm, the \code{power}, or detectable effect size
+One of the number of subjects required per arm, the \code{power}, or detectable effect size
 given \code{sig.level} and the other parameter estimates.
 }
 \description{
@@ -103,7 +107,8 @@ Zhao Y, Edland SD. The chronic progressive repeated measures (CPRM) model for lo
 \emph{In process.}
 }
 \seealso{
-\code{\link{lmmpower}}, \code{\link{diggle.linear.power}}, \code{\link{liu.liang.linear.power}}, \code{\link{edland.linear.power}}, \code{\link{hu.mackey.thomas.linear.power}}
+\code{\link{lmmpower}}, \code{\link{diggle.linear.power}}, \code{\link{liu.liang.linear.power}}, \code{\link{edland.linear.power}}, \code{\link{hu.mackey.thomas.linear.power}},
+\code{\link{retention.to.pattern}} to convert visit retention to \code{p}
 }
 \author{
 Steven D. Edland, Yu Zhao

@@ -46,7 +46,7 @@ measures, if assumed different in two groups}
 
 \item{alternative}{one- or two-sided test}
 
-\item{tol}{numerical tolerance used in root finding.}
+\item{tol}{retained for compatibility; analytic inversions are used.}
 }
 \description{
 This function performs the sample size calculation for a linear mixed model.
@@ -56,6 +56,13 @@ See Liu and Liang (1997) for parameter definitions and other details.
 The parameters \code{u}, \code{v}, and \code{Pi} are expected to be the same
 length and sorted with respect to each other. See Liu and Liang (1997) and
 package vignette for more details.
+
+A vector \code{delta} is reduced to the scalar noncentrality
+\eqn{\delta'\Sigma_1\delta}{delta' Sigma1 delta} and used in the same normal
+approximation as a scalar effect. This is the power of a one-degree-of-freedom
+test of the contrast in the known direction of \code{delta}, not of a
+multi-degree-of-freedom omnibus Wald (chi-square) test, which requires more
+subjects for the same alternative.
 }
 \examples{
 
@@ -111,7 +118,7 @@ sig2.i <- 55
 sig2.s <- 24
 # residual var
 sig2.e <- 10
-# covariance of slope and intercep
+# covariance of slope and intercept
 cov.s.i <- 0.8*sqrt(sig2.i)*sqrt(sig2.s)
 
 cov.t <- function(t1, t2, sig2.i, sig2.s, cov.s.i){

@@ -12,7 +12,7 @@
 \item{\dots}{further arguments to be passed to or from methods.}
 }
 \value{
-none
+\code{x}, invisibly.
 }
 \description{
 Print object of class \code{"power.longtest"} in nice layout.
