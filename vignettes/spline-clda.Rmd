@@ -9,10 +9,13 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
+# Use SVG only if the device opens (on macOS it needs XQuartz); else PNG.
+fig_dev <- tryCatch({
+  grDevices::svg(tempfile(fileext = ".svg")); grDevices::dev.off(); "svg"
+}, error = function(e) "png", warning = function(w) "png")
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
                       fig.height = 4.4, out.width = "100%",
-                      dev = if (isTRUE(capabilities("cairo"))) "svg" else "png",
-                      fig.ext = if (isTRUE(capabilities("cairo"))) "svg" else "png",
+                      dev = fig_dev, fig.ext = fig_dev,
                       dpi = 192, fig.retina = 1)
 library(longpower)
 has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
