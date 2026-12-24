@@ -19,6 +19,43 @@
   common-precision assumption; two-arm pilots keep the pilot allocation.
   Adjusted (for example Kenward-Roger) `mmrm` covariance is refused unless
   heuristic scaling is explicitly accepted.
+* Add a natural-cubic-spline cLDA workflow (Donohue et al. 2023):
+  `spline.clda.basis()` stores a prespecified basis centered at baseline,
+  `spline.clda.columns()` gives numeric basis and treatment-product columns
+  for `mmrm::mmrm()` with unstructured covariance, `spline.clda.contrast()`
+  builds the final-time contrast from design-row differences, and
+  `clda.design()` gives categorical or spline cLDA design rows.
+* Add `design.information()` and `power.design.information()` for the
+  expected-information variance of a scalar contrast under a fixed schedule,
+  known or plug-in covariance, and monotone dropout, for any mean design
+  (categorical cLDA, spline cLDA, baseline-adjusted MMRM).
+* Add `longpower.spec()` and `power.simulate()` for repeated-refit
+  simulation of any design covered by the analytic functions (Diggle,
+  Liu-Liang, Edland, Hu-Mackey-Thomas, CPRM, `power.mmrm()`, AR(1), and
+  categorical or spline cLDA) or a custom design. Specifications reproduce
+  the analytic sample sizes exactly; `power.simulate()` refits known-covariance
+  GLS, `mmrm`, `lmer`, baseline-adjusted MMRM, or a user function, supports
+  misspecified means, outcome-dependent dropout, and off-schedule visits,
+  and uses reproducible per-replicate streams, common random numbers,
+  portable parallelism, resumable output, and failure accounting.
+  `design.information()` also accepts a specification.
+* The Hu, Mackey, and Thomas formula assumes a common intercept for both
+  groups (documented in `longpower.spec()`); the Edland formula estimates
+  one intercept per group.
+* Add an installed scenario study (`inst/simulation/clda-scenarios.R`)
+  comparing baseline-adjusted MMRM, categorical cLDA, and spline cLDA, with
+  a stored bounded validation run (`inst/extdata`). With off-schedule
+  visits it scores each analysis against both the exact-time and the
+  nominal-visit estimand.
+* Add vignettes `spline-clda` and `simulation-planning`, and extend
+  `power-curves` with the endpoint analyses and simulation checks.
+  Its figures now use ggplot2 (Suggests), with coincident curves drawn
+  once, pilot curves shown as differences from the oracle, and simulation
+  results shown as calibration dot plots.
+* `vignette("simulation-planning")` shows how to check a pilot-based
+  calculation by simulation: fit a mixed model, compute the sample size with
+  `lmmpower()`, build the matching `longpower.spec()` from the fitted variance
+  components, and simulate trials with `power.simulate()` (#2).
 * Add `retention.to.pattern()` to convert monotone visit retention, as used by
   `power.mmrm()`, to the last-visit probabilities `p` used by Edland, Hu, and
   CPRM calculations.
@@ -79,6 +116,12 @@
 These corrections change some results for unequal-variance and dropout designs.
 
 ## Documentation and tests
+
+* Compare baseline-adjusted change-score MMRM and raw-score cLDA explicitly in
+  the power-curve vignette. Label the unadjusted raw-score endpoint as a
+  reference, and use actual conditional baseline adjustment in the attrition
+  comparisons. Use vector figures, a high-resolution bitmap fallback, and
+  less crowded panel layouts for sharper HTML/RStudio viewing.
 
 * Add a vignette for fitted `mmrm` models and effect uncertainty ranges; update
   the README and reference documentation, including sample-size conventions,

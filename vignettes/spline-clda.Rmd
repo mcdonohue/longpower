@@ -1,0 +1,331 @@
+---
+title: "Planning a natural-cubic-spline cLDA trial from pilot data"
+output: rmarkdown::html_vignette
+bibliography: longpower.bib
+vignette: >
+  %\VignetteIndexEntry{Planning a natural-cubic-spline cLDA trial from pilot data}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
+                      fig.height = 4.4, out.width = "100%",
+                      dev = if (isTRUE(capabilities("cairo"))) "svg" else "png",
+                      dpi = 192, fig.retina = 1)
+library(longpower)
+has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
+knitr::opts_chunk$set(eval = has_mmrm)
+```
+
+This vignette goes from a pilot dataset to a sample size for a
+**natural-cubic-spline constrained longitudinal data analysis (cLDA)** fitted
+with `mmrm::mmrm()` and unstructured within-participant covariance, following
+Sections 2.1, 2.3, and 2.5 of @donohue2023splines. All data are synthetic.
+The chunks need the optional `mmrm` package. See also
+`vignette("effective-sd")` for the effective-SD contract,
+`vignette("mmrm")` for fitted MMRM covariance, `vignette("power-curves")` for
+a comparison with baseline-adjusted MMRM and categorical cLDA, and
+`vignette("simulation-planning")` for repeated-refit validation.
+
+## 1. Estimand and design
+
+- **Estimand:** the difference in mean score between active and control at
+  \(T = 1.5\) years (18 months) after randomization. Because the baseline
+  difference is constrained to zero, this is also the difference in mean
+  change from baseline.
+- **Schedule:** planned visits every 3 months from baseline to 18 months.
+  Actual visit times may differ from planned times.
+- **Effect for planning:** a 2.25-point difference at 18 months. This is a
+  design choice. It is not the pilot's treatment estimate, which would make
+  the calculation post hoc power.
+- **Allocation:** 1:1 randomization. Sample sizes are total randomized
+  participants, rounded up per arm.
+
+```{r design}
+times <- seq(0, 1.5, 0.25)
+K <- length(times)
+T_final <- 1.5
+delta <- 2.25
+```
+
+## 2. A fixed, baseline-constrained spline basis
+
+The mean model is
+\[
+E\{Y_i(t)\} = \beta_0 + \sum_{k=1}^q \beta_k b_k(t)
+  + A_i \sum_{k=1}^q \gamma_k b_k(t) + \text{covariates},
+\qquad b_k(0) = 0,
+\]
+with numeric treatment indicator \(A_i\), a common intercept, and **no
+treatment main effect**. `spline.clda.basis()` stores the knots and
+boundaries and centers the basis at baseline, \(b(t) = B(t) - B(0)\), where
+\(B\) is `splines::ns()`. Without an intercept column, `ns()` has
+`length(knots) + 1` columns: its `df` equals the number of basis columns, and
+there are `df - 1` interior knots. The paper's two-degree-of-freedom spline is
+therefore one interior knot and two columns. Knots come from the planned
+schedule. They are not recomputed from the pilot data, from each arm, from
+prediction rows, or from simulated trials.
+
+```{r basis}
+basis <- spline.clda.basis(knots = 0.75, Boundary.knots = c(0, 1.5))
+basis
+rich <- spline.clda.basis(knots = c(0.5, 1), Boundary.knots = c(0, 1.5))
+# The whole treatment design row is zero at baseline for both bases.
+sapply(list(df2 = basis, df3 = rich), function(b)
+  max(abs(unlist(spline.clda.columns(b, time = 0, active = 1)))))
+```
+
+## 3. A fitted two-arm pilot
+
+The synthetic pilot has 120 randomized participants (60 per arm). Actual
+visit times vary around the planned times. Two alternating test versions
+start at random, and loss to follow-up is monotone and completely at random,
+reaching 80% retention at 18 months. The residual covariance is defined by
+nominal visit.
+
+```{r pilot}
+set.seed(2023)
+n_pilot <- c(active = 60, control = 60)
+N0 <- sum(n_pilot)
+Sigma <- 55 + 24 * outer(times, times) + 0.8 * sqrt(55 * 24) *
+  outer(times, times, "+") + diag(10, K)
+b_true <- function(t) as.matrix(spline.clda.columns(basis, t, 0))[, 1:2]
+placebo <- function(t) 10 + drop(b_true(t) %*% solve(b_true(c(0.75, 1.5)), c(2.5, 7)))
+benefit <- function(t) drop(b_true(t) %*% solve(b_true(c(0.75, 1.5)), c(1.6, 2.25)))
+arm <- rep(c(1, 0), n_pilot)
+actual <- matrix(times, N0, K, byrow = TRUE) +
+  cbind(0, matrix(pmin(pmax(rnorm(N0 * (K - 1), 0, 0.06), -0.12), 0.12), N0))
+start <- sample(0:1, N0, replace = TRUE)
+version <- (col(actual) + start) %% 2                 # 1 = harder version
+Y <- placebo(actual) + arm * benefit(actual) + 1.5 * version +
+  matrix(rnorm(N0 * K), N0) %*% chol(Sigma)
+retention <- seq(1, 0.8, length.out = K)
+last <- vapply(runif(N0), function(u) sum(u <= retention), integer(1))
+keep <- col(Y) <= last
+pilot <- data.frame(id = factor(row(Y)[keep]), visit = factor(col(Y)[keep]),
+                    time = actual[keep], version = version[keep], y = Y[keep],
+                    active = arm[row(Y)[keep]])
+pilot <- cbind(pilot, spline.clda.columns(basis, pilot$time, pilot$active))
+c(rows = nrow(pilot), randomized = N0, analyzed = length(unique(pilot$id)),
+  duplicated_id_visit = anyDuplicated(pilot[c("id", "visit")]))
+```
+
+The spline mean uses actual elapsed time. The unstructured covariance is
+indexed by nominal visit, which needs one record per participant and visit
+and a clear visit order. It does not require categorizing the actual times
+used by the mean.
+
+```{r fit}
+fit <- mmrm::mmrm(y ~ ns1 + ns2 + trt_ns1 + trt_ns2 + version + us(visit | id),
+                  data = pilot)
+summary(fit)$vcov          # coefficient covariance used below
+coef(fit)
+```
+
+`mmrm` reports Satterthwaite degrees of freedom by default, while its
+coefficient covariance is asymptotic. These are separate choices. The
+effective-SD projection below uses only the asymptotic covariance and does
+not carry the pilot's degrees of freedom into the future trial.
+
+## 4. The final-time contrast
+
+The target is \(\Delta(T) = \sum_k \gamma_k b_k(T)\): the active minus control
+design row at \(T\), with the same version and covariate values, which
+cancel. It is not a single interaction coefficient and not an omnibus test of
+both spline coefficients.
+
+```{r contrast}
+contrast <- spline.clda.contrast(basis, T_final, coef.names = names(coef(fit)))
+contrast
+estimate <- sum(contrast * coef(fit))
+se <- sqrt(drop(t(contrast) %*% vcov(fit) %*% contrast))
+public <- mmrm::df_1d(fit, contrast)       # independent public calculation
+c(manual_est = estimate, df_1d_est = public$est, manual_se = se, df_1d_se = public$se)
+```
+
+The SE includes the covariance between the two treatment coefficients. Using
+one coefficient, or ignoring their covariance, gives a different and wrong
+SE. With `emmeans`, precomputed basis and product columns are treated as
+unrelated numeric covariates. They are averaged or crossed unless every
+column is given mutually consistent values at \(T\) for each arm, so the
+design-row contrast above is safer.
+
+## 5. Effective-SD projection from the two-arm pilot
+
+`effective.sd()` takes the actual scalar contrast. Arm counts are in the
+order of the contrast (active, then control), here on the randomized basis.
+
+```{r esd}
+e <- effective.sd(fit, contrast = contrast[contrast != 0], pilot.n = unname(n_pilot),
+                  pilot = "two.arm", count.basis = "randomized",
+                  label = "spline cLDA: active - control at 18 months",
+                  units = "score points")
+e
+design <- power.effective.sd(e, delta = delta, power = 0.8)
+c(N = design$N, n_active = design$n[1], n_control = design$n[2],
+  enrolled = sum(ceiling(design$n)))
+```
+
+Projected counts are randomized participants and embed the pilot's 80%
+retention, so no further dropout inflation applies. The allocation stays at
+the pilot's 1:1; a single two-arm contrast SE does not identify each arm's
+information separately.
+
+```{r esd-curve}
+N_grid <- seq(40, 600, by = 10)
+power_curve <- function(object, k = 1) vapply(N_grid, function(N) {
+  e_k <- object; e_k$variance.factor <- k^2 * object$variance.factor
+  power.effective.sd(e_k, n = N / 2, delta = delta)$power
+}, numeric(1))
+```
+
+## 6. Sensitivity
+
+The pilot SE is an estimate. The fixed spline basis, the covariance, and the
+pilot's missingness are assumptions. The scenarios below change one input at
+a time. They are sensitivity scenarios, not confidence bands.
+
+```{r sensitivity}
+fit_rich <- mmrm::mmrm(y ~ ns1 + ns2 + ns3 + trt_ns1 + trt_ns2 + trt_ns3 + version +
+                         us(visit | id),
+                       data = cbind(pilot[setdiff(names(pilot), c("ns1", "ns2",
+                         "trt_ns1", "trt_ns2"))],
+                         spline.clda.columns(rich, pilot$time, pilot$active)))
+contrast_rich <- spline.clda.contrast(rich, T_final, coef.names = names(coef(fit_rich)))
+e_rich <- effective.sd(fit_rich, contrast = contrast_rich[contrast_rich != 0],
+                       pilot.n = unname(n_pilot), pilot = "two.arm",
+                       count.basis = "randomized")
+# Information with the pilot's estimated covariance (plug-in), and the same
+# observation pattern: a design calculation rather than SE scaling.
+Sigma_hat <- mmrm::VarCorr(fit)
+d2 <- clda.design(times, basis)
+plugin <- design.information(d2[c("control", "active")], Sigma_hat,
+                             retention = retention, contrast = d2$contrast)
+curves <- cbind(
+  "pilot SE (df 2)" = power_curve(e),
+  "SE x 0.8" = power_curve(e, 0.8), "SE x 1.25" = power_curve(e, 1.25),
+  "richer basis (df 3)" = power_curve(e_rich),
+  "plug-in covariance information" = vapply(N_grid, function(N)
+    power.design.information(plugin, N = N, delta = delta)$power, numeric(1)))
+matplot(N_grid, curves, type = "l", lty = c(1, 2, 2, 4, 3), lwd = 2,
+        col = c(1, 4, 2, "#E69F00", "#009E73"), ylim = c(0, 1),
+        xlab = "Total randomized N", ylab = "Power",
+        main = "Spline cLDA, 2.25-point difference at 18 months")
+abline(h = 0.8, col = "grey70", lty = 3)
+legend("bottomright", colnames(curves), lty = c(1, 2, 2, 4, 3), lwd = 2,
+       col = c(1, 4, 2, "#E69F00", "#009E73"), bty = "n", cex = 0.85)
+sapply(list(df2 = e, df3 = e_rich), function(x)
+  power.effective.sd(x, delta = delta, power = 0.8)$N)
+```
+
+The richer basis spends more parameters on the treatment trajectory and is
+less precise when the simpler basis is adequate. The simpler basis gains
+precision only if the true difference is close to its span. If it is not, the
+final-time contrast can be biased, as the delayed-onset stress case in
+`vignette("simulation-planning")` shows. Choose the basis before seeing the
+trial data. Never pick knots or complexity from the same simulated or real
+trial that is being evaluated.
+
+**Test version.** Here each participant's starting version is randomized, so
+version is not a function of visit, and its effect is estimated alongside the
+spline. The contrast compares the arms at the same version, so version drops
+out of \(\Delta(T)\). If every participant followed the same version
+schedule, version would be fully aliased with visit. A categorical-time model
+could not separate it from the visit means, whereas the spline model would
+identify it only through the smoothness assumption.
+
+## 7. Changed design: retention or allocation
+
+A changed retention pattern, schedule, or allocation needs an explicit
+design-information calculation or simulation, not a rescaled pilot SE.
+`design.information()` sums the expected information for the actual spline
+mean design over each arm's monotone observation patterns:
+\(I_0=\sum_g\pi_g\sum_k p_{gk} X_{gk}^T\Sigma_{gk}^{-1}X_{gk}\) and
+\(\mathrm{Var}(\hat\Delta_N)\approx c^TI_0^{-1}c/N\). Participants who leave
+right after baseline add no treatment information but still count in
+randomized \(N\).
+
+```{r changed-design}
+scenario <- function(r, allocation = c(0.5, 0.5)) {
+  info <- design.information(d2[c("control", "active")], Sigma_hat, retention = r,
+                             allocation = allocation, contrast = d2$contrast)
+  power.design.information(info, delta = delta, power = 0.8)$N
+}
+c(pilot_pattern = scenario(retention),
+  gradual_to_0.7 = scenario(seq(1, 0.7, length.out = K)),
+  late_to_0.7 = scenario(c(rep(1, K - 1), 0.7)),
+  complete = scenario(rep(1, K)),
+  complete_2to1 = scenario(rep(1, K), allocation = c(1, 2) / 3))
+```
+
+`power.mmrm()` does not do this calculation. It uses separate categorical
+visit means and knows nothing about the spline design or the shared baseline.
+
+## 8. Placebo-only pilots
+
+A placebo-only pilot estimates the placebo mean and covariance. The
+treatment trajectory and effect come from outside the pilot. Build the
+intended joint two-arm spline-cLDA design, with its shared baseline and
+nuisance parameters, and compute the contrast variance from that design (or
+simulate two-arm trials and fit the joint model).
+
+```{r placebo}
+placebo_pilot <- pilot[pilot$active == 0, ]
+placebo_pilot$id <- droplevels(placebo_pilot$id)
+fit0 <- mmrm::mmrm(y ~ ns1 + ns2 + version + us(visit | id), data = placebo_pilot)
+Sigma0 <- mmrm::VarCorr(fit0)
+joint <- design.information(d2[c("control", "active")], Sigma0,
+                            retention = retention, contrast = d2$contrast)
+joint
+power.design.information(joint, delta = delta, power = 0.8)[c("N", "n")]
+```
+
+Do not double the variance of a one-arm fitted change or endpoint mean and
+call it the precision of spline cLDA. That treats the arms as two independent
+one-arm estimators and ignores the shared intercept and the joint fit. Using
+the same plug-in covariance and retention for both, so that only the
+structure differs:
+
+```{r placebo-wrong}
+one_arm <- design.information(list(placebo = d2$control[, 1:3]), Sigma0,
+  retention = retention, contrast = unname(c(0, d2$contrast[c("trt_ns1", "trt_ns2")])))
+c(joint_design_factor = joint$variance.factor,
+  doubled_one_arm_factor = 4 * one_arm$variance.factor)
+```
+
+The two factors differ, so they imply different sample sizes. If a
+design-information SE is passed through the raw `effective.sd()` interface,
+label it as a design calibration with reference arm counts. It is not an SE
+from an actual two-arm pilot:
+
+```{r placebo-calibration}
+e_cal <- effective.sd(se = sqrt(joint$variance.factor / 200), pilot.n = c(100, 100),
+  pilot = "two.arm", count.basis = "randomized",
+  se.type = "design calibration: joint spline-cLDA information from a placebo-only pilot covariance, reference counts 100/100")
+all.equal(power.effective.sd(e_cal, delta = delta, power = 0.8)$N,
+          power.design.information(joint, delta = delta, power = 0.8)$N)
+```
+
+## Assumptions and limits
+
+- The 1/N projection assumes the future trial resembles the pilot in
+  population, schedule, covariance, allocation, missingness, analysis, and
+  estimand.
+- Design-information calculations assume a known (or plug-in) covariance,
+  a correctly specified mean, and monotone dropout that does not depend on
+  outcomes. They do not assess covariance estimation, finite-sample degrees
+  of freedom, convergence, or misspecification.
+- Off-schedule visits are handled in the mean through actual time. The
+  covariance is still indexed by nominal visit; this is not a
+  continuous-time covariance model.
+- With off-schedule visits, the spline contrast estimates the difference at
+  exactly the final scheduled time, while categorical analyses estimate the
+  mean difference at the nominal final visit, averaged over its actual
+  times. These estimands coincide only when offsets average to zero and the
+  trajectory is close to linear near that visit.
+- Kenward-Roger or empirical covariance from a pilot is refused by
+  `effective.sd()` unless `allow.adjusted = TRUE`, which labels the scaling as
+  heuristic.
+
+## References

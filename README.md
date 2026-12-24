@@ -63,6 +63,17 @@ fitted-model contrasts, and sensitivity scenarios, and
 `vignette("power-curves", package = "longpower")` for a comparison of the
 package's methods, including native versus naive attrition adjustments.
 
+## Spline cLDA and simulation
+
+`spline.clda.basis()`, `spline.clda.columns()`, and `spline.clda.contrast()`
+support a natural-cubic-spline cLDA fitted with `mmrm` and unstructured
+covariance; `design.information()` gives expected-information power for the
+actual mean design under monotone dropout. See
+`vignette("spline-clda", package = "longpower")` and
+`vignette("simulation-planning", package = "longpower")`.
+`longpower.spec()` and `power.simulate()` check any of the package's
+analytic calculations by repeated refits.
+
 Effect uncertainty ranges are conditional on the pilot covariance. If an effect
 interval includes zero, its upper sample-size bound is infinite. The package
 retains its dominant-tail normal approximation for two-sided power, which

@@ -157,4 +157,6 @@ finite-sample degrees of freedom are propagated into these calculations.
 standard error of a pilot contrast, such as the final-visit difference from an
 `mmrm` fit, by \(1/N\). `vignette("power-curves")` compares `power.mmrm()`
 with the package's other methods, including native versus naive attrition
-adjustments.
+adjustments. `vignette("spline-clda")` fits a natural-cubic-spline cLDA
+with `mmrm` and unstructured covariance, and `vignette("simulation-planning")`
+validates these analyses by repeated refits.

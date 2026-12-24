@@ -1,6 +1,7 @@
 ---
 title: "Power curves: a visual map of longpower workflows"
 output: rmarkdown::html_vignette
+bibliography: longpower.bib
 vignette: >
   %\VignetteIndexEntry{Power curves: a visual map of longpower workflows}
   %\VignetteEngine{knitr::rmarkdown}
@@ -8,11 +9,18 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
+# Vector figures stay sharp when resized in the RStudio viewer. The explicit
+# display width also keeps the high-resolution PNG fallback from being enlarged.
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
-                      fig.height = 4.8, dpi = 72)
+                      fig.height = 4.8, out.width = "100%",
+                      dev = if (isTRUE(capabilities("cairo"))) "svg" else "png",
+                      dpi = 192, fig.retina = 1)
 library(longpower)
 has_mmrm <- requireNamespace("mmrm", quietly = TRUE)
 has_gee <- requireNamespace("gee", quietly = TRUE)
+# Figures use ggplot2 (in Suggests); text and tables do not need it.
+has_ggplot <- requireNamespace("ggplot2", quietly = TRUE)
+knitr::opts_chunk$set(fig.alt = "Power curve figure; see the surrounding text and tables.")
 ```
 
 This vignette computes power curves from every major calculation in the
@@ -37,8 +45,11 @@ final-completer count deflation?**
 | `cprm.power()` | random intercept/slope variances | change from baseline to the last visit (outcome) | separate visit means | yes, `p`, `p_2` | `n` group 1, `lambda` | 2-4 |
 | `lmmpower()` default | variances or `R` | slope difference | separate | Edland and Hu methods only | `n` group 1 | 1 |
 | `lmmpower()` on `lmer`, `lme`, `gee`, `mmrm` fits | fitted pilot | slope difference | separate | Edland/Hu for `lmer`, `lme` only | `n` group 1 | 1 |
-| `power.mmrm()` (explicit or fitted `mmrm`) | correlation, SDs, retention | difference at the last visit (outcome) | separate visit means, no baseline adjustment unless modeled | yes, retention `ra`, `rb` | total `N`, `lambda` | 2-4 |
-| `power.mmrm.ar1()` | AR(1) correlation, times, retention | difference at the last visit | separate visit means | yes | total `N`, `lambda` | 2 |
+| `power.mmrm()` (explicit or fitted `mmrm`) | correlation, SDs, retention for the specified response | final-visit treatment difference (outcome) | baseline-adjusted postbaseline covariance for usual MMRM; unadjusted raw-score case labeled separately | yes, retention `ra`, `rb` | total `N`, `lambda` | 2-4 |
+| cLDA information + `power.effective.sd()` | joint raw-score covariance and constrained design | final-visit treatment difference (outcome) | one shared baseline mean, separate postbaseline treatment effects | yes, expected pattern information | total randomized `N` converted to `n = N/2` | 3 |
+| Spline cLDA: `spline.clda.basis()`, `clda.design()`, `design.information()` | fixed natural-spline basis, joint raw-score covariance, retention | final-time treatment difference (outcome) | shared baseline, treatment design zero at baseline | yes, expected pattern information for the actual spline design | total randomized `N` | 4, 5 |
+| Simulation: `longpower.spec()`, `power.simulate()` | any of the above as a data-generating model, plus dropout mechanism and analysis | the fitted analysis's final-time contrast | as fitted | MCAR and observed-history MAR | randomized `N` | 4 |
+| `power.mmrm.ar1()` | AR(1) correlation, times, retention for the specified response | difference at the last visit | conditional covariance must itself satisfy AR(1); raw-score illustration labeled unadjusted | yes | total `N`, `lambda` | 2 |
 | `effective.sd()` + `power.effective.sd()` (raw, `lm`, `lmer`, `lme`, `gee`, `mmrm`) | SE of a pilot estimator, counts | the pilot estimator (its units) | as in the pilot analysis | embedded in the pilot SE only | `n` group 1; placebo pilots may change `lambda` | 1, 2, 5 |
 
 All calculations use the dominant-tail normal approximation for two-sided
@@ -70,6 +81,48 @@ N_grid <- seq(40, 800, by = 10)
 Every API is called with total randomized `N` converted to its own
 convention (balanced allocation): `n = N/2` for per-group arguments.
 
+### Baseline adjustment for the categorical-time endpoint analysis
+
+Usual trial MMRM analyzes postbaseline changes, with baseline score as a
+covariate. A raw-score analysis including baseline as an outcome instead uses
+cLDA's common baseline mean. These parameterizations are described in
+Section 2.1 of @donohue2023splines. The baseline-adjusted MMRM below has a
+separate treatment effect at every postbaseline visit and visit-specific
+baseline coefficients; it does not constrain treatment effects to be linear.
+
+For the shared Gaussian covariance `V`, fully observed baseline, and the
+balanced, outcome-independent monotone loss patterns in this example, let
+`P` denote postbaseline visits. Conditioning on baseline gives
+
+\[
+V_{P\mid0}=V_{PP}-V_{P0}V_{00}^{-1}V_{0P}.
+\]
+
+This is also the residual covariance of change from baseline adjusted for
+baseline: subtracting the observed baseline changes the baseline regression
+coefficient, not the conditional covariance. Use the whole conditional
+matrix, not just a smaller endpoint SD. The retention vector must exclude
+the baseline row too. Complete baseline is not equivalent to complete
+postbaseline follow-up: subjects with baseline only remain in randomized N.
+
+```{r baseline-covariance}
+conditional_post <- function(S) {
+  post <- seq.int(2L, nrow(S))
+  cross <- S[post, 1L, drop = FALSE]
+  S[post, post, drop = FALSE] - tcrossprod(cross) / S[1L, 1L]
+}
+V_post <- conditional_post(V)
+c(raw_endpoint_SD = sqrt(V[J, J]),
+  baseline_adjusted_endpoint_SD = sqrt(V_post[J - 1L, J - 1L]))
+```
+
+The adjustment uses the actual baseline-to-postbaseline covariance. It is
+not approximated by removing or reducing the random-intercept variance.
+The cLDA calculation in Section 3 independently uses the full joint covariance
+and a constrained mean design. Its agreement with this conditional calculation
+is specific to the stated assumptions and asymptotic information comparison;
+it is not a claim of identical finite-sample fitted results under all designs.
+
 ```{r wrappers}
 curve <- function(f) vapply(N_grid, f, numeric(1))
 complete_p <- c(rep(0, J - 1), 1)
@@ -96,7 +149,32 @@ pw <- list(
     S <- marginal(par)
     power.mmrm(N = N, Ra = cov2cor(S), ra = r, sigmaa = sqrt(S[J, J]),
                delta = delta_last)$power
+  },
+  mmrm.adj = function(N, r = rep(1, J), par = var_par) {
+    S <- conditional_post(marginal(par))
+    K <- nrow(S)
+    power.mmrm(N = N, Ra = cov2cor(S), ra = r[-1L],
+      sigmaa = sqrt(S[K, K]), delta = delta_last)$power
   })
+```
+
+```{r plot-helpers, eval = has_ggplot}
+library(ggplot2)
+# Okabe-Ito colours, readable with common colour-vision deficiencies.
+okabe <- c("#000000", "#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00",
+           "#56B4E9", "#999999")
+curve_data <- function(curves, ...) data.frame(
+  N = rep(N_grid, ncol(curves)), power = as.vector(curves),
+  curve = factor(rep(colnames(curves), each = length(N_grid)), levels = colnames(curves)),
+  ..., stringsAsFactors = FALSE)
+power_axes <- list(
+  geom_hline(yintercept = c(0.8, 0.9), colour = "grey70", linetype = "dotted"),
+  scale_y_continuous("Power", limits = c(0, 1), breaks = seq(0, 1, 0.2)),
+  scale_x_continuous("Total randomized N"))
+theme_set(theme_minimal(base_size = 11) +
+  theme(legend.position = "bottom", legend.title = element_blank(),
+        panel.grid.minor = element_blank(), strip.text = element_text(face = "bold"),
+        plot.title = element_text(size = 11, face = "bold")))
 ```
 
 ## 1. Aligned slope calculations with complete follow-up
@@ -121,19 +199,30 @@ aligned <- cbind(
 signif(apply(aligned, 2, function(x) max(abs(x - aligned[, 1]))), 3)
 ```
 
-The maximum absolute differences from Diggle are at rounding level, so the
-overlaid lines below are one curve, not missing workflows.
+The maximum absolute differences from Diggle are at rounding level, and the
+five methods give the same sample size for 80% power, so the figure draws a
+single curve.
 
-```{r panel1-plot, fig.height=4}
-plot_curves <- function(curves, main, cols = seq_len(ncol(curves)),
-                        lty = seq_len(ncol(curves)), legend_pos = "bottomright") {
-  matplot(N_grid, curves, type = "l", lwd = 2, col = cols, lty = lty,
-          ylim = c(0, 1), xlab = "Total randomized N", ylab = "Power", main = main, cex.main = 0.95)
-  abline(h = c(0.8, 0.9), col = "grey70", lty = 3)
-  legend(legend_pos, colnames(curves), col = cols, lty = lty, lwd = 2,
-         bty = "n", cex = 0.8)
-}
-plot_curves(aligned, "Slope difference, complete follow-up (identical inputs)")
+```{r panel1-n80}
+n80 <- c(
+  Diggle = diggle.linear.power(delta = delta_slope, t = t, R = V, power = 0.8)$N,
+  "Liu-Liang" = liu.liang.linear.power(delta = delta_slope, u = list(t, rep(0, J)),
+    v = list(cbind(1, 1, t), cbind(1, 0, t)), R = V, power = 0.8)$N,
+  Edland = with(var_par, edland.linear.power(delta = delta_slope, t = t,
+    sig2.int = sig2.i, sig.b0b1 = cov.s.i, sig2.s = sig2.s, sig2.e = sig2.e,
+    power = 0.8))$N,
+  lmmpower = with(var_par, lmmpower(delta = delta_slope, t = t, sig2.i = sig2.i,
+    sig2.s = sig2.s, sig2.e = sig2.e, cov.s.i = cov.s.i, power = 0.8))$N,
+  "effective SD (placebo)" = power.effective.sd(esd_slope, delta = delta_slope,
+    power = 0.8)$N)
+data.frame(N_for_80pct_power = round(n80, 2))
+```
+
+```{r panel1-plot, fig.height=3.4, eval = has_ggplot}
+ggplot(curve_data(aligned[, "Diggle", drop = FALSE]), aes(N, power)) +
+  geom_line(linewidth = 0.9) + power_axes +
+  labs(title = "Slope difference, complete follow-up",
+       subtitle = "One curve: Diggle, Liu-Liang, Edland, lmmpower, and the placebo effective SD coincide")
 ```
 
 ### Fitted pilot routes
@@ -168,10 +257,22 @@ colnames(esd_fitted) <- paste("effective SD:", colnames(esd_fitted))
 fitted_all <- cbind(truth = aligned[, "Diggle"], fitted, esd_fitted)
 ```
 
-```{r pilot-plot, fig.height=4.4}
-plot_curves(fitted_all, "Slope difference estimated from one synthetic pilot",
-            cols = c(1, seq_len(ncol(fitted)) + 1, seq_len(ncol(esd_fitted)) + 1),
-            lty = c(1, rep(2, ncol(fitted)), rep(3, ncol(esd_fitted))))
+```{r pilot-plot, fig.height=3.6, fig.width=8, eval = has_ggplot}
+fit_names <- names(fits)
+pd <- do.call(rbind, lapply(fit_names, function(k) rbind(
+  data.frame(N = N_grid, power = fitted[, paste("lmmpower:", k)], route = "lmmpower", fit = k),
+  data.frame(N = N_grid, power = esd_fitted[, paste("effective SD:", k)], route = "effective SD", fit = k))))
+truth <- data.frame(N = N_grid, power = aligned[, "Diggle"])
+ggplot(pd, aes(N, power)) +
+  geom_line(data = truth, aes(colour = "true covariance", linetype = "true covariance"),
+            linewidth = 1.6) +
+  geom_line(aes(colour = route, linetype = route), linewidth = 0.8) +
+  facet_wrap(~ fit, nrow = 1) + power_axes +
+  scale_colour_manual(values = c(lmmpower = okabe[2], "effective SD" = okabe[3],
+                                 "true covariance" = "grey70")) +
+  scale_linetype_manual(values = c(lmmpower = "solid", "effective SD" = "dashed",
+                                   "true covariance" = "solid")) +
+  labs(title = "Slope difference estimated from one synthetic pilot, by fitted model")
 ```
 
 `lmmpower()` on `lmer`, `lme`, and `mmrm` fits and the effective SD from the
@@ -192,8 +293,9 @@ complete-data requirement \(N_{\mathrm{complete}}\) becomes
 shortcut for the intended all-available-data analysis, not an instruction to
 discard partial follow-up.
 
-The native adjustments use the information in incomplete trajectories under
-monotone, missing-at-random dropout: last-visit probabilities
+The native adjustments use expected information from incomplete trajectories.
+The synthetic loss patterns here are monotone and outcome-independent, a
+special case of missing at random. The inputs are last-visit probabilities
 \(p_j = r_j - r_{j+1}\) (`retention.to.pattern()`) for Edland, Hu, and CPRM,
 and retention vectors for `power.mmrm()`. Each pair below holds the method,
 covariance, effect, and tail convention fixed and changes only the attrition
@@ -207,25 +309,27 @@ retention <- list(early = c(1, rep(r_final, J - 1)),
 naive <- function(f, r) function(N) f(r * N)    # complete-data formula at r N
 native_pair <- function(method, r) {
   f <- pw[[method]]
-  native <- if (method == "mmrm") function(N) f(N, r = r) else
+  native <- if (method %in% c("mmrm", "mmrm.adj")) function(N) f(N, r = r) else
     function(N) f(N, p = retention.to.pattern(r))
   cbind(native = curve(native), naive = curve(naive(f, min(r))))
 }
 ```
 
-```{r attrition-plot, fig.height=7}
+```{r attrition-plot, fig.height=6, eval = has_ggplot}
 # Gradual loss to final retention 0.7 in each panel
-op <- par(mfrow = c(2, 2), mar = c(4, 4, 2.5, 1))
 r <- retention$gradual
-for (m in c("edland", "hu", "cprm", "mmrm")) {
+labels_att <- c(edland = "Edland slope", hu = "Hu slope (common baseline)",
+                cprm = "CPRM change (unadjusted)", mmrm.adj = "Baseline-adjusted MMRM")
+ad <- do.call(rbind, lapply(names(labels_att), function(m) {
   pair <- native_pair(m, r)
-  label <- c(edland = "Edland slope", hu = "Hu slope (common baseline)",
-             cprm = "CPRM change at last visit", mmrm = "MMRM last-visit difference")[m]
-  plot_curves(cbind(pair, "no attrition" = curve(pw[[m]])),
-              label, cols = c(2, 4, 1),
-              lty = c(1, 2, 3))
-}
-par(op)
+  curve_data(cbind(pair, "no attrition" = curve(pw[[m]])), method = labels_att[[m]])
+}))
+ad$method <- factor(ad$method, labels_att)
+ggplot(ad, aes(N, power, colour = curve, linetype = curve)) +
+  geom_line(linewidth = 0.8) + facet_wrap(~ method) + power_axes +
+  scale_colour_manual(values = c(native = okabe[3], naive = okabe[2], "no attrition" = "grey40")) +
+  scale_linetype_manual(values = c(native = "solid", naive = "dashed", "no attrition" = "dotted")) +
+  labs(title = "Gradual loss to 70% retention: native versus naive adjustment")
 ```
 
 For slope calculations without native attrition support, such as
@@ -243,7 +347,11 @@ range(100 * gap_diggle)   # percentage points, naive Diggle minus native Edland
 ### AR(1) endpoint and fitted or effective-SD equivalents
 
 `power.mmrm.ar1()` is the AR(1) special case of `power.mmrm()`. The two are
-compared here with \(\rho = 0.8\) between adjacent visits:
+compared here with \(\rho = 0.8\) between adjacent visits. This is an
+**unadjusted raw-score illustration** of the AR(1) identity. Conditioning on
+baseline generally changes the covariance structure; baseline adjustment
+therefore uses the general formula with `V_post`, rather than reusing an
+unconditional AR(1) covariance unchanged:
 
 ```{r ar1}
 ar1 <- function(N, r) power.mmrm.ar1(N = N, rho = 0.8, ra = r, sigmaa = 7,
@@ -265,10 +373,11 @@ pilot estimation error, the pilot SEs below are set to their exact
 information-based values for a 100-per-arm pilot.
 
 ```{r esd-attrition}
-S <- marginal(var_par)
-phi <- function(r) power.mmrm(N = 1, Ra = cov2cor(S), ra = r, sigmaa = 1,
+S <- conditional_post(marginal(var_par))
+K_post <- nrow(S)
+phi <- function(r) power.mmrm(N = 1, Ra = cov2cor(S), ra = r[-1L], sigmaa = 1,
                               delta = 1)$phi1
-pilot_se <- function(r) sqrt(S[J, J] * phi(r) * (1 / 100 + 1 / 100))
+pilot_se <- function(r) sqrt(S[K_post, K_post] * phi(r) * (1 / 100 + 1 / 100))
 esd_attrited <- effective.sd(se = pilot_se(retention$gradual), pilot.n = c(100, 100),
                              pilot = "two.arm", count.basis = "randomized")
 esd_complete <- effective.sd(se = pilot_se(rep(1, J)), pilot.n = c(100, 100),
@@ -278,42 +387,353 @@ esd <- cbind(
     power.effective.sd(esd_attrited, n = N / 2, delta = delta_last)$power),
   "complete pilot, completer N" = curve(function(N)
     power.effective.sd(esd_complete, n = r_final * N / 2, delta = delta_last)$power))
-mm <- native_pair("mmrm", retention$gradual)
+mm <- native_pair("mmrm.adj", retention$gradual)
 c(max_vs_native = max(abs(esd[, 1] - mm[, "native"])),
   max_vs_naive = max(abs(esd[, 2] - mm[, "naive"])))
 ```
 
-Both match their MMRM counterparts to rounding error. Deflating the attrited
-pilot's projection again would count the loss twice.
+Both match their baseline-adjusted MMRM counterparts to rounding error.
+Their pilot SEs and retention vectors refer to the conditional postbaseline
+analysis, while the participant counts remain on the randomized basis.
+Deflating the attrited pilot's projection again would count the loss twice.
 
 ## 3. Different analyses of the same clinical alternative
 
-These calculations answer different questions about the same linear
-trajectory: a slope difference with separate arm intercepts (Edland),
-a slope difference with a common baseline mean (Hu), change from baseline to
-the last visit (CPRM), and the last-visit difference without baseline
-adjustment (MMRM). Their curves should not coincide.
+The primary categorical-time comparators are **baseline-adjusted MMRM** and
+**cLDA**, not an unadjusted raw-score final-visit test. In the former, a typical
+postbaseline mean model is `change ~ treatment * visit + baseline * visit`.
+In cLDA, raw scores include baseline as a response, with no treatment effect
+at baseline and a separate treatment effect at each follow-up visit. This is
+the parameterization described in Section 2.1 of @donohue2023splines.
 
-```{r analyses, fig.height=4.4}
-analyses <- function(p, r) cbind(
-  "slope, separate baselines (Edland)" = curve(function(N) pw$edland(N, p = p)),
-  "slope, common baseline (Hu)" = curve(function(N) pw$hu(N, p = p)),
-  "change to last visit (CPRM)" = curve(function(N) pw$cprm(N, p = p)),
-  "last-visit difference (MMRM)" = curve(function(N) pw$mmrm(N, r = r)))
-op <- par(mfrow = c(1, 2), mar = c(4, 4, 2.5, 1))
-plot_curves(analyses(complete_p, rep(1, J)), "Complete follow-up")
-plot_curves(analyses(retention.to.pattern(retention$gradual), retention$gradual),
-            "Gradual attrition to 0.7")
-par(op)
+For clarity, the cLDA mean design below has one shared mean for each visit
+and postbaseline treatment effects, with **no baseline treatment coefficient**.
+It sums joint Gaussian information over each arm's monotone observation
+patterns. Inverting that information gives the variance factor of the
+last-visit treatment contrast per total randomized participant. The
+information-based pilot SE then feeds the effective-SD workflow. No pilot
+model is being fitted to produce this oracle comparison.
+
+```{r clda-information}
+clda_factor <- function(S, r) {
+  K <- nrow(S)
+  # Common visit means, plus active-arm deviations at postbaseline visits.
+  effects <- rbind(rep(0, K - 1L), diag(K - 1L))
+  X_control <- cbind(diag(K), matrix(0, K, K - 1L))
+  X_active <- cbind(diag(K), effects)
+  probability <- -diff(c(r, 0))
+  info <- matrix(0, 2L * K - 1L, 2L * K - 1L)
+  for (Xg in list(X_control, X_active)) {
+    for (k in seq_len(K)) {
+      if (probability[k] == 0) next
+      rows <- seq_len(k)
+      Xk <- Xg[rows, , drop = FALSE]
+      info <- info + 0.5 * probability[k] *
+        crossprod(Xk, solve(S[rows, rows, drop = FALSE], Xk))
+    }
+  }
+  # The last parameter is the treatment difference at the last visit.
+  unname(solve(info)[ncol(info), ncol(info)])
+}
+clda_esd <- function(r) effective.sd(
+  se = sqrt(clda_factor(V, r) / 200), pilot.n = c(100, 100),
+  pilot = "two.arm", count.basis = "randomized",
+  label = "cLDA final-visit contrast, joint-information calibration",
+  units = "points")
+
+analyses <- function(p, r) {
+  e <- clda_esd(r)
+  cbind(
+    "Linear slope: separate baselines" = curve(function(N) pw$edland(N, p = p)),
+    "Linear slope: shared baseline (Hu)" = curve(function(N) pw$hu(N, p = p)),
+    "CPRM: unadjusted change contrast" = curve(function(N) pw$cprm(N, p = p)),
+    "Baseline-adjusted MMRM" = curve(function(N) pw$mmrm.adj(N, r = r)),
+    "cLDA: shared baseline, categorical time" = curve(function(N)
+      power.effective.sd(e, n = N / 2, delta = delta_last)$power),
+    "Raw endpoint: unadjusted reference" = curve(function(N) pw$mmrm(N, r = r)))
+}
+analysis_curves <- list(
+  "Complete follow-up" = analyses(complete_p, rep(1, J)),
+  "Gradual attrition to 0.7" = analyses(
+    retention.to.pattern(retention$gradual), retention$gradual))
+# These two parameterizations agree under this known-covariance scenario.
+sapply(analysis_curves, function(a) max(abs(a[, 4L] - a[, 5L])))
+stopifnot(all(vapply(analysis_curves, function(a)
+  max(abs(a[, 4L] - a[, 5L])) < 1e-8, logical(1))))
 ```
 
-The common-baseline slope test needs the fewest participants because it
-borrows the baseline mean across arms. The last-visit comparison without
-baseline adjustment needs the most here, because the large random-intercept
-variance is not removed. These differences come from the analyses, not from
-the attrition adjustment.
+The baseline-adjusted MMRM and cLDA curves coincide here to numerical
+precision. They are stored and checked separately; the plot uses one line
+for both so their overlap does not hide a workflow. The grey unadjusted
+raw-score curve is retained only to illustrate the cost of omitting baseline
+adjustment and is **not** presented as usual trial MMRM.
 
-## 4. How large is the native-versus-naive gap?
+```{r analyses-plot, fig.height=4.8, eval = has_ggplot}
+an <- do.call(rbind, lapply(names(analysis_curves), function(label) {
+  a <- analysis_curves[[label]][, -5L, drop = FALSE]
+  colnames(a)[4L] <- "Baseline-adjusted MMRM / cLDA"
+  curve_data(a, scenario = label)
+}))
+an$scenario <- factor(an$scenario, names(analysis_curves))
+ggplot(an, aes(N, power, colour = curve, linetype = curve)) +
+  geom_line(linewidth = 0.8) + facet_wrap(~ scenario) + power_axes +
+  scale_colour_manual(values = c(okabe[2], okabe[3], okabe[4], okabe[1], "grey60")) +
+  scale_linetype_manual(values = c("dashed", "solid", "dotdash", "solid", "dotted")) +
+  guides(colour = guide_legend(ncol = 2), linetype = guide_legend(ncol = 2)) +
+  labs(title = "Different analyses of the same 2.25-point final-visit benefit")
+```
+
+Under the linear treatment trajectory, all alternatives imply the same
+2.25-point final-visit benefit. Linear-slope models additionally impose a
+trajectory shape and may gain precision from that constraint. Baseline-adjusted
+MMRM and cLDA retain separate postbaseline treatment effects. Thus any
+remaining power difference should be interpreted in light of those mean-model
+assumptions, not as a general inefficiency of MMRM.
+
+The equivalence above uses fully observed baseline, common covariance,
+balanced randomized arms with the same outcome-independent loss pattern, and
+asymptotic information. Visit-specific baseline effects are allowed in the
+conditional MMRM. Restricting baseline to a single common coefficient across
+visits is an additional mean-model assumption and need not give the same
+comparison for an arbitrary joint covariance. Missing baseline, different covariance/mean restrictions,
+finite-sample covariance estimation, or different adjustment conventions can
+change the comparison. In particular, do not replace cLDA's shared baseline
+with separate raw-score baseline means, and do not add a deterministic
+zero-valued baseline change as an ordinary response in the change-score MMRM.
+
+## 4. Endpoint analyses: baseline-adjusted MMRM, categorical cLDA, and spline cLDA
+
+This section compares three analyses of the same final-visit treatment
+benefit, \(\Delta(T)\) at \(T = 1.5\) years, each with unstructured covariance
+by nominal visit and a zero treatment difference at baseline
+[@donohue2023splines]. All three can be fitted with `mmrm::mmrm()`; `mmrm` is
+the fitting engine, not a mean model.
+
+| Analysis | Response and mean model | Treatment parameters | Prediction source here |
+|---|---|---|---|
+| Baseline-adjusted MMRM | postbaseline change; `A * visit + baseline * visit` | one per follow-up visit | conditional covariance, `power.mmrm()` |
+| Categorical cLDA | raw scores incl. baseline; shared baseline mean, `trt_v2, ..., trt_vK` | one per follow-up visit | joint information, `design.information()` |
+| Spline cLDA (df 2) | raw scores; `1 + ns1 + ns2 + trt_ns1 + trt_ns2`, actual time | two | full spline-design information, `design.information()` |
+| Spline cLDA (df 3) | as above with two interior knots | three | full spline-design information |
+| Effective SD | SE of each analysis's fitted final-time contrast from one pilot | as fitted | pilot-SE scaling, `power.effective.sd()` |
+| Simulation | repeated `mmrm` refits of each analysis to the same simulated trials | as fitted | empirical rejection rate |
+
+The first four are **known-covariance oracle** calculations; effective-SD
+curves are **estimated** from one pilot; simulation points are an
+**evaluation** of each analysis, not a further mean model. See
+`vignette("spline-clda")` and `vignette("simulation-planning")` for details.
+
+```{r endpoint-oracle}
+basis2 <- spline.clda.basis(knots = 0.75, Boundary.knots = c(0, 1.5))
+basis3 <- spline.clda.basis(knots = c(0.5, 1), Boundary.knots = c(0, 1.5))
+endpoint_info <- function(basis, r, S = V) {
+  d <- clda.design(t, basis)
+  design.information(d[c("control", "active")], S, retention = r,
+                     contrast = d$contrast)
+}
+endpoint_curves <- function(r) cbind(
+  "Baseline-adjusted MMRM" = curve(function(N) pw$mmrm.adj(N, r = r)),
+  "Categorical cLDA" = curve(function(N) power.design.information(
+    endpoint_info(NULL, r), N = N, delta = delta_last)$power),
+  "Spline cLDA, df 2" = curve(function(N) power.design.information(
+    endpoint_info(basis2, r), N = N, delta = delta_last)$power),
+  "Spline cLDA, df 3" = curve(function(N) power.design.information(
+    endpoint_info(basis3, r), N = N, delta = delta_last)$power))
+oracle <- endpoint_curves(rep(1, J))
+pw$spline <- function(N, r = rep(1, J), par = var_par) power.design.information(
+  endpoint_info(basis2, r, marginal(par)), N = N, delta = delta_last)$power
+# Independent calculations that coincide under these assumptions:
+max(abs(oracle[, "Baseline-adjusted MMRM"] - oracle[, "Categorical cLDA"]))
+```
+
+Under a known covariance and a correctly specified mean, the variance of each
+contrast does not depend on the shape of the true trajectory, so these curves
+apply to both a linear benefit and the smooth nonlinear benefit used in the
+simulation (which lies in the df-2 spline space). Shape matters through bias
+when the mean model is wrong. Linear-slope methods (Section 3) align only
+with the linear alternative and are not shown here.
+
+**Effective-SD predictions.** One synthetic two-arm pilot (100 per arm,
+complete follow-up, nonlinear benefit, actual visit times jittered around the
+schedule) is fitted with each analysis; each fitted final-time contrast SE is
+scaled by \(1/N\).
+
+```{r endpoint-pilot, eval=has_mmrm}
+set.seed(4242)
+n0 <- 200
+active <- rep(0:1, n0 / 2)
+b_true <- function(x) as.matrix(spline.clda.columns(basis2, x, 0))[, 1:2]
+benefit <- function(x) drop(b_true(x) %*% solve(b_true(c(0.75, 1.5)), c(1.6, delta_last)))
+times_actual <- matrix(t, n0, J, byrow = TRUE) +
+  cbind(0, matrix(pmin(pmax(rnorm(n0 * (J - 1), 0, 0.06), -0.12), 0.12), n0))
+Y <- 10 + 4 * times_actual + active * benefit(times_actual) +
+  matrix(rnorm(n0 * J), n0) %*% chol(V)
+long <- data.frame(id = factor(rep(seq_len(n0), J)), visit = factor(rep(seq_len(J), each = n0)),
+                   time = as.vector(times_actual), y = as.vector(Y), A = rep(active, J))
+long <- long[order(long$id, long$visit), ]
+base <- setNames(long[long$visit == "1", c("id", "y")], c("id", "base"))
+post <- merge(long[long$visit != "1", ], base, by = "id")
+post$chg <- post$y - post$base
+post$visit <- droplevels(post$visit)
+for (k in 2:J) long[[paste0("trt_v", k)]] <- long$A * (long$visit == k)
+fits <- list(
+  "Baseline-adjusted MMRM" = list(fit = mmrm::mmrm(chg ~ A * visit + base * visit +
+    us(visit | id), data = post), contrast = c(A = 1, "A:visit7" = 1)),
+  "Categorical cLDA" = list(fit = mmrm::mmrm(as.formula(paste("y ~ visit +",
+    paste0("trt_v", 2:J, collapse = " + "), "+ us(visit | id)")), data = long),
+    contrast = c(trt_v7 = 1)),
+  "Spline cLDA, df 2" = list(fit = mmrm::mmrm(y ~ ns1 + ns2 + trt_ns1 + trt_ns2 +
+    us(visit | id), data = cbind(long, spline.clda.columns(basis2, long$time, long$A))),
+    contrast = spline.clda.contrast(basis2, 1.5)[c("trt_ns1", "trt_ns2")]))
+esd_endpoint <- sapply(names(fits), function(k) {
+  e <- effective.sd(fits[[k]]$fit, contrast = fits[[k]]$contrast,
+                    pilot.n = c(n0 / 2, n0 / 2), pilot = "two.arm",
+                    count.basis = "randomized")
+  curve(function(N) power.effective.sd(e, n = N / 2, delta = delta_last)$power)
+})
+```
+
+**Simulation checks.** Points are empirical rejection rates of each fitted
+analysis from the bounded repeated-refit run stored with the package (Wald
+z-test with the asymptotic covariance, two-sided 5%), with 95% Monte Carlo
+intervals. Failed fits count as non-rejections (none occurred; see
+`vignette("simulation-planning")`).
+
+```{r endpoint-sim}
+sim_file <- system.file("extdata", "clda-simulation-bounded.csv", package = "longpower")
+sim <- read.csv(sim_file, stringsAsFactors = FALSE)
+sim <- sim[sim$delta > 0, ]   # alternatives only; null rows are in vignette("simulation-planning")
+sim_labels <- c(mmrm_adjusted = "Baseline-adjusted MMRM",
+                clda_categorical = "Categorical cLDA",
+                clda_spline_df2 = "Spline cLDA, df 2", clda_spline_df3 = "Spline cLDA, df 3")
+sim$label <- sim_labels[sim$analysis]
+endpoint_cols <- c("#000000", "#0072B2", "#D55E00", "#009E73")
+names(endpoint_cols) <- sim_labels
+```
+
+```{r endpoint-plot, fig.height=4, eval = has_ggplot}
+show <- c("Categorical cLDA", "Spline cLDA, df 2", "Spline cLDA, df 3")
+od <- curve_data(oracle[, show])
+levels(od$curve)[1] <- "Adjusted MMRM / categorical cLDA"
+ggplot(od, aes(N, power, colour = curve, linetype = curve)) +
+  geom_line(linewidth = 0.9) + power_axes +
+  scale_colour_manual(values = unname(endpoint_cols[c(2, 3, 4)])) +
+  scale_linetype_manual(values = c("solid", "solid", "dashed")) +
+  labs(title = "Endpoint analyses, known covariance (oracle)",
+       subtitle = "Adjusted MMRM and categorical cLDA coincide and share one line")
+```
+
+Each pilot-based curve differs from its oracle by the pilot's estimation
+error in the SE. Plotting the difference avoids stacking near-identical
+curves:
+
+```{r endpoint-pilot-plot, fig.height=3.4, eval = has_ggplot && exists("esd_endpoint")}
+ed <- curve_data(esd_endpoint - oracle[, colnames(esd_endpoint)])
+ggplot(ed, aes(N, 100 * power, colour = curve)) +
+  geom_hline(yintercept = 0, colour = "grey60") + geom_line(linewidth = 0.9) +
+  scale_colour_manual(values = endpoint_cols[colnames(esd_endpoint)]) +
+  labs(x = "Total randomized N", y = "Pilot minus oracle power (points)",
+       title = "Effective-SD prediction from one pilot, relative to the oracle")
+```
+
+The simulation check compares each analysis's simulated power with its own
+oracle prediction. Points left of zero mean the analytic calculation was
+optimistic. The top four panels have correctly specified trajectories for
+every analysis. Linear and nonlinear benefits give nearly identical rows
+because the replicates share their random draws. The bottom panel is the
+delayed-onset stress case, where the benefit lies outside both spline spans,
+so the spline rows there reflect bias, not calibration.
+
+```{r endpoint-sim-plot, fig.height=4.6, eval = has_ggplot}
+cd <- sim[sim$dropout == "none" & sim$schedule == "nominal", ]
+cd$panel <- factor(paste0(cd$benefit, " benefit, N = ", cd$N,
+                          ifelse(cd$benefit == "delayed", " (splines misspecified)", "")),
+  levels = c("linear benefit, N = 200", "linear benefit, N = 350",
+             "nonlinear benefit, N = 200", "nonlinear benefit, N = 350",
+             "delayed benefit, N = 350 (splines misspecified)"))
+cd$label <- factor(cd$label, rev(sim_labels))
+ggplot(cd, aes(x = 100 * (power - predicted), y = label, colour = label)) +
+  geom_vline(xintercept = 0, colour = "grey60") +
+  geom_pointrange(aes(xmin = 100 * (power - predicted - 1.96 * mcse),
+                      xmax = 100 * (power - predicted + 1.96 * mcse)), size = 0.3) +
+  facet_wrap(~ panel, ncol = 2) +
+  scale_colour_manual(values = endpoint_cols, guide = "none") +
+  labs(x = "Simulated minus predicted power (points), 95% Monte Carlo interval", y = NULL,
+       title = "Repeated-refit simulation versus the oracle prediction (B = 1000)")
+```
+
+```{r endpoint-table}
+complete <- sim[sim$dropout == "none" & sim$schedule == "nominal" &
+                sim$benefit %in% c("linear", "nonlinear"), ]
+with(complete, data.frame(benefit, N, analysis = label,
+  simulated = round(100 * power, 1), MC_SE = round(100 * mcse, 1),
+  oracle_dominant = round(100 * predicted, 1),
+  diff_pp = round(100 * (power - predicted), 1)))
+```
+
+With correctly specified trajectories, simulated power is 0.2 to 1.7 points
+below the oracle curves in these panels. Every interval includes
+zero, but all rows lie on the same side, and they share replicates. The
+reported SEs average 2% to 5% below the empirical SD, and null rejection
+rates are 5.5% to 6.5%. Finite-sample covariance estimation is a plausible
+explanation for both, but this study does not establish it (see
+`vignette("simulation-planning")`, which gives scenario-specific Monte Carlo
+intervals and coverage).
+
+Baseline-adjusted MMRM and categorical cLDA are distinct parameterizations
+computed independently; they share one oracle line because they coincide
+under complete baseline, common covariance, and outcome-independent dropout.
+Their fitted finite-sample SEs need not be identical. The df-2 spline gains
+precision by assuming a smooth benefit that lies in its two-dimensional span.
+That gain is real here because both simulated benefits lie in the span. When
+the benefit is outside it (the delayed-onset case in
+`vignette("simulation-planning")`), the spline contrast can be biased, so
+higher apparent power is not an efficiency gain. The richer df-3 basis
+restricts less and gains less.
+
+### Attrition: native information, naive deflation, and simulation
+
+For each endpoint analysis, the native calculation uses the actual monotone
+observation pattern; the naive forecast uses the same analysis's
+complete-follow-up variance at effective counts \(0.7N\); the simulation fits
+the all-available-data analysis at the same randomized \(N = 350\) (nonlinear
+benefit, MCAR loss to 70% retention).
+
+```{r endpoint-attrition}
+att <- sim[sim$benefit == "nonlinear" & sim$schedule == "nominal" &
+           sim$dropout %in% c("early", "gradual", "late") & sim$N == 350, ]
+att$dropout <- factor(att$dropout, c("early", "gradual", "late"))
+att <- att[order(match(att$analysis, names(sim_labels)), att$dropout), ]
+with(att, data.frame(analysis = label, loss = dropout,
+  native = round(100 * predicted, 1), naive = round(100 * predicted.naive, 1),
+  simulated = round(100 * power, 1), MC_SE = round(100 * mcse, 1),
+  native_minus_naive_pp = round(100 * (predicted - predicted.naive), 1)))
+```
+
+```{r endpoint-attrition-plot, fig.height=3.8, fig.width=8, eval = has_ggplot}
+ap <- rbind(
+  data.frame(att[c("label", "dropout")], power = att$predicted, lo = NA, hi = NA, source = "native"),
+  data.frame(att[c("label", "dropout")], power = att$predicted.naive, lo = NA, hi = NA, source = "naive"),
+  data.frame(att[c("label", "dropout")], power = att$power, lo = att$power - 1.96 * att$mcse,
+             hi = att$power + 1.96 * att$mcse, source = "simulated"))
+ap$label <- factor(ap$label, rev(sim_labels))
+ap$source <- factor(ap$source, c("native", "naive", "simulated"))
+ggplot(ap, aes(x = 100 * power, y = label, colour = source, shape = source)) +
+  geom_linerange(data = ap[ap$source == "simulated", ],
+                 aes(xmin = 100 * lo, xmax = 100 * hi), linewidth = 0.6) +
+  geom_point(size = 2.2, stroke = 1) +
+  facet_wrap(~ dropout, ncol = 3) +
+  scale_colour_manual(values = c(native = okabe[2], naive = okabe[3], simulated = "black")) +
+  scale_shape_manual(values = c(native = 1, naive = 4, simulated = 16)) +
+  labs(x = "Power (%) at N = 350", y = NULL,
+       title = "Attrition: native, naive, and simulated power (95% MC interval)")
+```
+
+Do not transfer the categorical cLDA early-loss identity to a restricted
+spline mean without calculation; here `design.information()` computes it for
+the spline design directly, and Section 5 tabulates enrollment differences.
+
+## 5. How large is the native-versus-naive gap?
 
 The table reports, for the main scenario (final retention 0.7, gradual
 loss), the randomized `N` needed for 80% and 90% power by each attrition
@@ -336,7 +756,15 @@ solve_n <- function(method, power, p, r) {
       sig.b0b1 = cov.s.i, sig2.s = sig2.s, sig2.e = sig2.e, p = p,
       power = power))$N,
     mmrm = power.mmrm(Ra = cov2cor(V), ra = r, sigmaa = sqrt(V[J, J]),
-      delta = delta_last, power = power)$N)
+      delta = delta_last, power = power)$N,
+    spline = power.design.information(endpoint_info(basis2, r, V),
+      delta = delta_last, power = power)$N,
+    mmrm.adj = {
+      S <- conditional_post(V)
+      K <- nrow(S)
+      power.mmrm(Ra = cov2cor(S), ra = r[-1L], sigmaa = sqrt(S[K, K]),
+        delta = delta_last, power = power)$N
+    })
 }
 required <- function(method, r, par = var_par) {
   old <- var_par; var_par <<- par; V <<- marginal(par)
@@ -350,13 +778,14 @@ required <- function(method, r, par = var_par) {
   out
 }
 enrolled <- function(N) 2 * ceiling(N / 2)
-methods <- c(edland = "Edland slope", hu = "Hu slope", cprm = "CPRM change",
-             mmrm = "MMRM last visit")
+methods <- c(edland = "Edland slope", hu = "Hu slope", cprm = "CPRM change (unadjusted)",
+             mmrm.adj = "Adjusted MMRM / categorical cLDA",
+             spline = "Spline cLDA (df 2)")
 tab <- do.call(rbind, lapply(names(methods), function(m) {
   req <- required(m, retention$gradual)
   N80 <- req[, "80%"]
   f <- pw[[m]]
-  native_power <- if (m == "mmrm") f(N80["native"], r = retention$gradual) else
+  native_power <- if (m %in% c("mmrm", "mmrm.adj", "spline")) f(N80["native"], r = retention$gradual) else
     f(N80["native"], p = retention.to.pattern(retention$gradual))
   data.frame(method = methods[[m]],
     N80_native = round(req["native", "80%"], 1), N80_naive = round(req["naive", "80%"], 1),
@@ -374,16 +803,18 @@ The scenario grid below varies final retention (1.0, 0.9, 0.8, 0.7, and a
 stress case of 0.5), the timing of loss (early, gradual, late), and the
 information available from incomplete trajectories. "Moderate" is the
 ADAS-cog example. "High intercept" has a larger random-intercept variance
-(stronger within-person correlation). "Covariate-adjusted" reduces the
-intercept variance to mimic adjustment for a strong baseline covariate,
-keeping everything else and the clinical effect fixed.
+(stronger within-person correlation). "Low intercept" changes that covariance
+component to 15, keeping the slope/residual variances and clinical effect
+fixed. These are different covariance scenarios, not substitutes for baseline
+adjustment. The MMRM calculations explicitly condition on the observed
+baseline in each scenario.
 
 ```{r grid}
 settings <- list(
   moderate = var_par,
   "high intercept" = modifyList(var_par, list(sig2.i = 200,
                                               cov.s.i = 0.8 * sqrt(200 * 24))),
-  "covariate-adjusted" = modifyList(var_par, list(sig2.i = 15,
+  "low intercept" = modifyList(var_par, list(sig2.i = 15,
                                                   cov.s.i = 0.8 * sqrt(15 * 24))))
 r_levels <- c(1, 0.9, 0.8, 0.7, 0.5)
 pattern <- function(rf, timing) switch(timing,
@@ -398,24 +829,23 @@ grid$rel_diff_pct <- mapply(function(m, s, timing, rf) {
 }, grid$method, grid$setting, grid$timing, grid$r)
 ```
 
-```{r grid-plot, fig.height=7.5}
-op <- par(mfrow = c(3, 4), mar = c(3.5, 3.5, 2, 0.5), mgp = c(2.2, 0.7, 0))
-cols <- c(early = 2, gradual = 1, late = 4)
-ylim <- range(0, grid$rel_diff_pct)
-for (s in names(settings)) for (m in names(methods)) {
-  plot(NA, xlim = rev(range(r_levels)), ylim = ylim, xlab = "Final retention",
-       ylab = "Naive vs native N (%)", main = paste(methods[[m]], "-", s),
-       cex.main = 0.8)
-  abline(h = c(0, 5), col = "grey80", lty = c(1, 3))
-  for (timing in names(cols)) {
-    d <- grid[grid$method == m & grid$setting == s & grid$timing == timing, ]
-    lines(d$r, d$rel_diff_pct, col = cols[timing], lwd = 2, type = "b", pch = 16,
-          cex = 0.6)
-  }
-  if (s == names(settings)[1] && m == names(methods)[1])
-    legend("topleft", names(cols), col = cols, lwd = 2, bty = "n", cex = 0.8)
-}
-par(op)
+```{r grid-plot, fig.height=6.6, fig.width=8, eval = has_ggplot}
+short <- c(edland = "Edland slope", hu = "Hu slope", cprm = "CPRM change",
+           mmrm.adj = "Adjusted MMRM / cLDA", spline = "Spline cLDA df 2")
+gd <- grid
+gd$method <- factor(short[gd$method], short)
+gd$setting <- factor(gd$setting, names(settings))
+gd$timing <- factor(gd$timing, c("early", "gradual", "late"))
+ggplot(gd, aes(r, rel_diff_pct, colour = timing)) +
+  geom_hline(yintercept = 0, colour = "grey75") +
+  geom_hline(yintercept = 5, colour = "grey75", linetype = "dotted") +
+  geom_line(linewidth = 0.8) + geom_point(size = 1.2) +
+  facet_grid(setting ~ method, labeller = label_wrap_gen(14)) +
+  scale_x_reverse("Final retention", breaks = c(0.9, 0.7, 0.5)) +
+  scale_colour_manual(values = c(early = okabe[3], gradual = okabe[1], late = okabe[2])) +
+  theme(panel.spacing.x = unit(1, "lines")) +
+  labs(y = "Naive vs native N (%)",
+       title = "Extra enrollment from naive deflation, by covariance scenario")
 ```
 
 ```{r grid-table}
@@ -443,23 +873,29 @@ In this design:
   a common baseline mean (Hu), it informs only the shared intercept, which
   cancels from the slope difference, so the early-loss gap is exactly zero
   (confirmed against a direct GLS calculation). With separate intercepts
-  (Edland, CPRM) it helps a little. For the last-visit MMRM difference, without
-  baseline adjustment, it helps through the baseline-to-last-visit
-  correlation, so early-loss gaps are larger there.
-- **Dependence.** A larger random-intercept variance (stronger within-person
-  correlation) widens the early-loss gaps, and removing intercept variance, as
-  a strong baseline covariate would, narrows them. Late-loss gaps barely
-  change across these settings.
+  (Edland, CPRM) it can help with nuisance baseline means. For the
+  baseline-adjusted MMRM/cLDA comparison here, subjects with baseline only
+  have no postbaseline response information for the treatment contrast;
+  early-loss naive deflation therefore also agrees with the native calculation.
+  This differs from the explicitly unadjusted raw-score endpoint analysis.
+  The df-2 spline cLDA, computed from its own design rather than assumed,
+  also shows no early-loss gap here: its baseline-only participants inform
+  only the shared intercept.
+- **Dependence.** The value of a partial trajectory depends on the covariance
+  after the analysis's actual baseline treatment. Compare the computed
+  covariance scenarios within each analysis rather than attributing every
+  change to stronger raw-score correlation.
 
-Naive deflation is therefore a reasonable shortcut when loss is early, or
-retention is high, and especially for common-baseline slope analyses. It
-substantially overstates the required sample size when loss is gradual or
-late and retention is 0.8 or lower. The native adjustments are
+In these scenarios naive deflation is closest when loss is early or
+retention is high, including the shared-baseline slope and baseline-adjusted
+MMRM cases. Gradual or late loss can give larger gaps because usable partial
+follow-up remains; the tables and curves quantify the size for each analysis
+rather than assuming a universal practical threshold. The native adjustments are
 information-based calculations that assume monotone missing-at-random dropout
 and a correctly specified covariance, analyzed with all available data. They
 are references under those assumptions, not guaranteed empirical power.
 
-## 5. Pilot precision sensitivity
+## 6. Pilot precision sensitivity
 
 An effective SD is only as good as the pilot SE. Placebo-only pilots allow a
 changed allocation under the common-precision assumption; two-arm pilots do
@@ -476,13 +912,22 @@ e2 <- effective.sd(se = sqrt(xi * 2 / 100), pilot.n = c(100, 100),
                    pilot = "two.arm", count.basis = "analyzed")
 alloc2 <- curve(function(N) power.effective.sd(esd_slope, n = 2 * N / 3,
                                                delta = delta_slope, lambda = 2)$power)
-plot_curves(cbind(sens, "placebo, lambda = 2" = alloc2,
-                  "two-arm pilot, lambda = 1" = curve(function(N)
-                    power.effective.sd(e2, n = N / 2, delta = delta_slope)$power)),
-            "Effective-SD sensitivity scenarios (not confidence bands)",
-            cols = c(4, 1, 2, 3, 6), lty = c(2, 1, 2, 4, 3))
+sd_curves <- cbind(sens, "placebo, lambda = 2" = alloc2,
+                   "two-arm pilot, lambda = 1" = curve(function(N)
+                     power.effective.sd(e2, n = N / 2, delta = delta_slope)$power))
+if (has_ggplot) {
+  ggplot(curve_data(sd_curves), aes(N, power, colour = curve, linetype = curve)) +
+    geom_line(linewidth = 0.8) + power_axes +
+    scale_colour_manual(values = c(okabe[2], okabe[1], okabe[3], okabe[4], okabe[5])) +
+    scale_linetype_manual(values = c("dashed", "solid", "dashed", "dotdash", "dotted")) +
+    guides(colour = guide_legend(ncol = 3), linetype = guide_legend(ncol = 3)) +
+    labs(title = "Effective-SD sensitivity scenarios (not confidence bands)",
+         subtitle = "The two-arm pilot with equal allocation coincides with the placebo pilot SE")
+}
 ```
 
 ```{r two-arm-reallocation, error=TRUE}
 power.effective.sd(e2, n = 200, delta = delta_slope, lambda = 2)
 ```
+
+## References
