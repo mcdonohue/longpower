@@ -29,29 +29,12 @@
 #' at zero effect they return \code{sig.level / 2}, rather than the exact
 #' size of a two-sided test. One-sided calculations use effect magnitudes,
 #' so the beneficial direction must be chosen by the user.
-#'
-#' For \code{mmrm} objects, the residual covariance is extracted using the
-#' \code{mmrm::component()} interface. Supply \code{t} for every fitted visit in
-#' the order of the covariance matrix; times must use the same units as the
-#' selected slope. Only \code{diggle} and \code{liuliang} methods are supported,
-#' with complete follow-up. A proportional effect requires a numeric continuous
-#' time coefficient (e.g. \code{parameter = "time"}), not a visit-factor contrast,
-#' interaction, or baseline covariate. A warning is given when the per-visit
-#' means of that model-frame column, in the pilot data, are not consistent with
-#' \code{t} up to a common shift (for example, different time units or visit
-#' order). Default pilot limits use the fit's coefficient covariance
-#' (\code{mmrm::component(object, "beta_vcov")}, which reflects the fit's
-#' \code{vcov} adjustment) with a normal quantile.
-#' Categorical-visit pilots can supply covariance for an explicitly specified
-#' slope difference \code{delta}. For a last-visit endpoint with dropout use
-#' \code{\link{power.mmrm}} instead. Spatial covariance structures are not
-#' supported. With grouped covariance, select a covariance label using \code{group}.
 #' 
 #' @name lmmpower
 #' @aliases lmmpower-methods lmmpower,ANY-method lmmpower,merMod-method lmmpower.default lmmpower.lme lmmpower.gee lmmpower.numeric lmmpower.double
 #' @docType methods
 #' @param object a fitted model from \code{lme4::lmer()}, \code{nlme::lme()},
-#' \code{gee::gee()}, or \code{mmrm::mmrm()}, fitted to suitable pilot data.
+#' or \code{gee::gee()}, fitted to suitable pilot data.
 #' Random-effects fits must have one grouping factor and a random intercept,
 #' optionally with a random slope for the selected time parameter.
 #' @param n sample size in group 1 (per group under equal allocation).
@@ -101,7 +84,7 @@
 #' @author Michael C. Donohue
 #' @seealso \code{\link{liu.liang.linear.power}},
 #' \code{\link{diggle.linear.power}}, \code{\link{edland.linear.power}},
-#' \code{\link{hu.mackey.thomas.linear.power}}, \code{\link{effective.sd}}
+#' \code{\link{hu.mackey.thomas.linear.power}}
 #' @references Diggle P.J., Heagerty P.J., Liang K., Zeger S.L. (2002)
 #' \emph{Analysis of longitudinal data}. Second Edition. Oxford Statistical
 #' Science Series.
