@@ -2,9 +2,7 @@ library(longpower)
 fm1 <- lme4::lmer(Reaction ~ Days + (Days|Subject), sleepstudy)
 fm2 <- nlme::lme(Reaction ~ Days, random=~Days|Subject, sleepstudy)
 fm3 <- nlme::lme(Reaction ~ Days, random=~1|Subject, sleepstudy)
-trash <- capture.output(capture.output(fm4 <- gee::gee(Reaction ~ Days, id = Subject,
-  data = sleepstudy,
-  corstr = "exchangeable"), type = 'message'), type = 'output')
+# gee is optional (Suggests); its fit is created only in the test that uses it.
 
 context("Power/sample size calculations")
 
@@ -98,8 +96,16 @@ test_that("lmmpower (diggle)", {
   # random intercept only
   expect_equal(lmmpower(fm3, pct.change = 0.30, t = seq(0,9,1), power = 0.80)$n[1], 18.5332152601122, 
     tolerance = 1e-03)
-  expect_equal(lmmpower(fm4, pct.change = 0.30, t = seq(0,9,1), power = 0.80)$n[1], 18.845000035132, 
-    tolerance = 1e-03)
+})
+
+test_that("lmmpower (gee, diggle and liuliang)", {
+  skip_if_not_installed("gee")
+  trash <- capture.output(capture.output(fm4 <- gee::gee(Reaction ~ Days,
+    id = Subject, data = sleepstudy, corstr = "exchangeable"),
+    type = "message"), type = "output")
+  for (meth in c("diggle", "liuliang"))
+    expect_equal(lmmpower(fm4, pct.change = 0.30, t = seq(0,9,1),
+      power = 0.80, method = meth)$n[1], 18.845000035132, tolerance = 1e-03)
 })
 
 test_that("power.mmrm.ar1", {
@@ -188,9 +194,6 @@ test_that("lmmpower (liuliang)", {
   # random intercept only
   expect_equal(lmmpower(fm3, pct.change = 0.30, t = seq(0,9,1), 
     power = 0.80, method = meth)$n[1], 18.5332152601122, 
-    tolerance = 1e-03)
-  expect_equal(lmmpower(fm4, pct.change = 0.30, t = seq(0,9,1), 
-    power = 0.80, method = meth)$n[1], 18.845000035132, 
     tolerance = 1e-03)
 })
 
@@ -512,6 +515,11 @@ test_that("hu.mackey.thomas.linear.power vs original", {
       )
     }
   
+  # Published probabilities are rounded to four decimal places (sum 0.9999).
+  # Use the same normalized distribution for both implementations.
+  published_p <- c(.0397, .0381, .0366, .0351, .2740, .2535, .2343, .0886)
+  published_p <- published_p / sum(published_p)
+
   example1_original <-
    hu.mackey.thomas.linear.power.original(
     n = 368,
@@ -522,20 +530,20 @@ test_that("hu.mackey.thomas.linear.power vs original", {
     sig2.alpha = 0.54,
     sig2.beta = 1.01,
     sig2 = 0.81,
-    p = c(.0397, .0381, .0366, .0351, .2740, .2535, .2343, .0886),
+    p = published_p,
     alternative = "one.sided"
   )
 
   example1 <- hu.mackey.thomas.linear.power(n=368/2, delta = 0.33, 
     t=c(0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5), cor.s.i = 0.07,
     sig2.i = 0.54, sig2.s = 1.01, sig2.e = 0.81, 
-    p = c(.0397, .0381, .0366, .0351, .2740, .2535, .2343, .0886), 
+    p = published_p,
     alternative = "one.sided")
   
   expect_equal(example1_original$power, example1$power)
   
   #' given power, compute n
-  example2_orignal <- hu.mackey.thomas.linear.power.original(
+  example2_original <- hu.mackey.thomas.linear.power.original(
      power = .8,
      delta = .33,
      t = c(0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5),
@@ -545,7 +553,7 @@ test_that("hu.mackey.thomas.linear.power vs original", {
      sig2.beta = 1.01,
      sig2 = 0.81,
      sig.level = .05,
-     p = c(.0397, .0381, .0366, .0351, .2740, .2535, .2343, .0886)
+     p = published_p
    )
   
   example2 <- hu.mackey.thomas.linear.power(
@@ -557,8 +565,58 @@ test_that("hu.mackey.thomas.linear.power vs original", {
     sig2.i = 0.54,
     sig2.s = 1.01,
     sig2.e = 0.81,
-    p = c(.0397, .0381, .0366, .0351, .2740, .2535, .2343, .0886)
+    p = published_p
   )
   
-  expect_equal(example2_orignal$n, ceiling(example2$N))
+  expect_equal(example2_original$n, ceiling(example2$N))
+})
+
+test_that("lmmpower with non-null n and delta.CI", {
+  t <- seq(0, 9, 1)
+  for (meth in c("diggle", "liuliang", "edland", "hu")) {
+    p <- if (meth == "hu") c(rep(0, 9), 1) else NULL
+
+    res_pow <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, p = p, method = meth)
+    expect_equal(res_pow$n, c(100, 100))
+    expect_true(is.numeric(res_pow$power) && length(res_pow$power) == 1)
+    expect_equal(length(res_pow$power.CI), 2)
+    expect_true(res_pow$power.CI[1] < res_pow$power && res_pow$power < res_pow$power.CI[2])
+
+    res_lme <- lmmpower(fm2, n = 100, pct.change = 0.30, t = t, p = p, method = meth)
+    expect_equal(res_lme$power, res_pow$power, tolerance = 1e-4)
+    expect_equal(res_lme$power.CI, res_pow$power.CI, tolerance = 1e-4)
+
+    res_int <- lmmpower(fm3, n = 100, pct.change = 0.30, t = t, p = p, method = meth)
+    expect_true(res_int$power.CI[1] <= res_int$power && res_int$power <= res_int$power.CI[2])
+
+    res_del <- lmmpower(fm1, n = 100, t = t, p = p, power = 0.80, method = meth)
+    expect_equal(res_del$n, c(100, 100))
+    expect_null(res_del$delta.CI)
+    expect_null(res_del$n.CI)
+  }
+
+  # Cross-check diggle, liuliang, and edland agree for power.CI and one-sided alternative
+  r_dig <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, method = "diggle")
+  r_liu <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, method = "liuliang")
+  r_edl <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, method = "edland")
+  expect_equal(r_dig$power.CI, r_liu$power.CI, tolerance = 1e-6)
+  expect_equal(r_dig$power.CI, r_edl$power.CI, tolerance = 1e-6)
+
+  r_dig_1s <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, alternative = "one.sided", method = "diggle")
+  r_liu_1s <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, alternative = "one.sided", method = "liuliang")
+  expect_equal(r_dig_1s$power.CI, r_liu_1s$power.CI, tolerance = 1e-6)
+
+  # sig.level = NULL with n provided
+  r_sig_dig <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, power = 0.80, sig.level = NULL, method = "diggle")
+  r_sig_liu <- lmmpower(fm1, n = 100, pct.change = 0.30, t = t, power = 0.80, sig.level = NULL, method = "liuliang")
+  expect_equal(r_sig_dig$sig.level.CI, r_sig_liu$sig.level.CI, tolerance = 1e-6)
+  expect_true(r_sig_dig$sig.level.CI[1] < r_sig_dig$sig.level && r_sig_dig$sig.level < r_sig_dig$sig.level.CI[2])
+
+  # Explicit delta.CI in default method
+  r_def <- lmmpower(n = 100, delta = 1.5, delta.CI = c(1.0, 2.0), t = seq(0, 1.5, 0.25),
+    sig2.i = 55, sig2.s = 24, sig2.e = 10, cov.s.i = 0.8 * sqrt(55) * sqrt(24))
+  expect_equal(r_def$power.CI, c(
+    diggle.linear.power(n = 100, delta = 1.0, t = seq(0, 1.5, 0.25), R = r_def$R)$power,
+    diggle.linear.power(n = 100, delta = 2.0, t = seq(0, 1.5, 0.25), R = r_def$R)$power
+  ), tolerance = 1e-6)
 })
