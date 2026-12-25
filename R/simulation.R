@@ -784,10 +784,14 @@ power.simulate <- function(spec, N, delta, B = 100, analysis = "oracle",
     post$A <- as.numeric(post$group == 2L)
     post$visit <- factor(post$visit, levels = 2:K)
     post$id <- factor(post$id)
-    fit <- mmrm::mmrm(chg ~ A * visit + base * visit + us(visit | id), data = post)
+    # With one postbaseline visit there is no visit effect to model.
+    f <- if (K > 2L) chg ~ A * visit + base * visit + us(visit | id) else
+      chg ~ A + base + us(visit | id)
+    fit <- mmrm::mmrm(f, data = post)
     cf <- names(mmrm::component(fit, "beta_est"))
     cc <- stats::setNames(numeric(length(cf)), cf)
-    cc["A"] <- 1; cc[paste0("A:visit", K)] <- 1
+    cc["A"] <- 1
+    if (K > 2L) cc[paste0("A:visit", K)] <- 1
     r <- mmrm::df_1d(fit, cc)
     return(c(estimate = r$est, se = r$se, df = r$df))
   }

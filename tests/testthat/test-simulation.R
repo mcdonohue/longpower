@@ -187,6 +187,23 @@ test_that("model-refit engines run on one small replicate", {
   expect_true(e$replicates$status == "ok")
 })
 
+test_that("adjusted MMRM with one postbaseline visit is the ANCOVA", {
+  skip_on_cran()
+  skip_if_not_installed("mmrm")
+  spec <- longpower.spec("clda", times = c(0, 1),
+    covariance = matrix(c(1, 0.5, 0.5, 1), 2))
+  sim <- power.simulate(spec, N = 60, delta = 0.5, B = 1, seed = 1,
+    analysis = "mmrm.adjusted", keep.data = TRUE)
+  expect_identical(sim$replicates$status, "ok")
+  d <- sim$data[[1]]
+  base <- d$y[d$visit == 1]
+  change <- d$y[d$visit == 2] - base
+  active <- d$group[d$visit == 2] == 2
+  ancova <- summary(stats::lm(change ~ active + base))$coefficients[2, ]
+  expect_equal(sim$replicates$estimate, ancova[["Estimate"]], tolerance = 1e-5)
+  expect_equal(sim$replicates$se, ancova[["Std. Error"]], tolerance = 1e-5)
+})
+
 test_that("parallel runs reproduce serial runs", {
   skip_on_cran()
   skip_if(!identical(Sys.getenv("_R_CHECK_PACKAGE_NAME_"), "longpower"),
