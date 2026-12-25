@@ -507,6 +507,14 @@ setMethod("lmmpower", signature(object = "merMod"),
 	if(is.numeric(parameter)) parameter <- rownames(coef(summary(object)))[parameter]
 	
 	tab <- VarCorr(object)
+  # '(x || g)' has one variance per term: put them in one matrix, intercept first
+  if (length(tab) > 1L && all(lengths(tab) == 1L) &&
+      length(getME(object, "flist")) == 1L) {
+    terms <- vapply(tab, rownames, "", USE.NAMES = FALSE)
+    first <- order(terms != "(Intercept)")
+    tab <- list(diag(unlist(tab)[first]))
+    dimnames(tab[[1]]) <- list(terms[first], terms[first])
+  }
 	if(length(tab)>1) stop("Too many grouping levels. Function is 
 	  	equipped to handle at most one grouping level.")
 	tab <- tab[[1]]

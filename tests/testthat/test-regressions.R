@@ -273,3 +273,18 @@ test_that("unsupported objects and unbracketed AR(1) targets give clear errors",
   expect_error(power.mmrm.ar1(N = 10, ra = c(1, 0.8), sigmaa = 1, delta = 1,
     power = 0.8), "no AR\\(1\\) correlation")
 })
+
+test_that("lmer fits with uncorrelated random effects are accepted", {
+  data <- lme4::sleepstudy
+  fit <- lme4::lmer(Reaction ~ Days + (Days || Subject), data)
+  v <- as.data.frame(lme4::VarCorr(fit))$vcov
+  expected <- lmmpower(beta = lme4::fixef(fit)[["Days"]], pct.change = 0.3,
+    t = 0:9, sig2.i = v[1], sig2.s = v[2], sig2.e = v[3], power = 0.8)
+  expect_equal(lmmpower(fit, pct.change = 0.3, t = 0:9, power = 0.8)$n,
+               expected$n)
+  # the order of the two terms does not matter
+  swapped <- lme4::lmer(Reaction ~ Days + (0 + Days | Subject) + (1 | Subject),
+                        data)
+  expect_equal(lmmpower(swapped, pct.change = 0.3, t = 0:9, power = 0.8)$n,
+               expected$n, tolerance = 1e-5)
+})
