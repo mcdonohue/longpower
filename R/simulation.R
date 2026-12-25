@@ -513,7 +513,14 @@ power.simulate <- function(spec, N, delta, B = 100, analysis = "oracle",
     } else saveRDS(fingerprint, cfg)
     files <- file.path(out.dir, sprintf("chunk-%05d.rds", seq_along(chunks)))
   }
-  todo <- if (is.null(files)) seq_along(chunks) else which(!file.exists(files))
+  # A stored chunk can be shorter than this call's, after a run with another 'B'.
+  stored <- function(i) {
+    if (!file.exists(files[i])) return(FALSE)
+    old <- readRDS(files[i])
+    all(chunks[[i]] %in% old$fits$replicate) && !(keep.data && is.null(old$data))
+  }
+  todo <- if (is.null(files)) seq_along(chunks) else
+    which(!vapply(seq_along(chunks), stored, logical(1)))
   run.chunk <- function(i) {
     res <- lapply(chunks[[i]], function(r) .sim_replicate(settings, r, seeds[[r]]))
     out <- list(fits = do.call(rbind, lapply(res, `[[`, "fits")),
@@ -544,9 +551,12 @@ power.simulate <- function(spec, N, delta, B = 100, analysis = "oracle",
   }
   results <- if (is.null(files)) new else lapply(files, readRDS)
   fits <- do.call(rbind, lapply(results, `[[`, "fits"))
+  fits <- fits[fits$replicate <= B, ]
   rownames(fits) <- NULL
+  data <- if (keep.data) Filter(function(x) attr(x, "replicate") <= B,
+    unlist(lapply(results, `[[`, "data"), recursive = FALSE))
   structure(list(summary = .sim_summary(fits, settings), replicates = fits,
-                 data = if (keep.data) unlist(lapply(results, `[[`, "data"), recursive = FALSE),
+                 data = data,
                  settings = settings[c("N", "delta", "B", "sig.level", "alternative")],
                  spec = spec, analysis = names(analysis), seed = seed,
                  minutes = as.numeric(difftime(Sys.time(), started, units = "mins"))),
