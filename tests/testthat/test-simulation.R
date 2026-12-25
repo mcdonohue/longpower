@@ -147,6 +147,24 @@ test_that("resumable output reuses saved chunks and refuses other settings", {
   unlink(dir, recursive = TRUE)
 })
 
+test_that("resumed output holds exactly the B replicates of the call", {
+  dir <- file.path(tempdir(), "longpower-sim-resume-B")
+  unlink(dir, recursive = TRUE)
+  run <- function(B, ...) power.simulate(edland_spec, N = 30, delta = 1, B = B,
+    chunk = 2, seed = 5, ...)
+  run(3, out.dir = dir)
+  for (B in c(6, 3)) {
+    resumed <- run(B, out.dir = dir)
+    expect_identical(resumed$replicates$replicate, seq_len(B))
+    expect_identical(resumed$replicates$estimate, run(B)$replicates$estimate)
+  }
+  # The chunks stored so far have no data.
+  for (B in c(6, 3))
+    expect_identical(run(B, out.dir = dir, keep.data = TRUE)$data,
+                     run(B, keep.data = TRUE)$data)
+  unlink(dir, recursive = TRUE)
+})
+
 test_that("analysis options are validated", {
   s <- longpower.spec("edland", t = t7, sig2.s = 24, sig2.e = 10)
   expect_error(power.simulate(s, N = 20, delta = 0, B = 1, analysis = "mmrm.adjusted"),
